@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vnsite — Cliente VNC web</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="toolbar">
+  <span class="logo">vnsite</span>
+  <form id="connect-form">
+    <label>IP o host
+      <input id="host" type="text" placeholder="192.168.1.50" autocomplete="off" required>
+    </label>
+    <label>Puerto
+      <input id="port" type="number" value="5900" min="1" max="65535" required>
+    </label>
+    <label>Usuario
+      <input id="username" type="text" placeholder="(si lo pide)" autocomplete="username">
+    </label>
+    <label>Contraseña
+      <input id="password" type="password" placeholder="(si la pide)" autocomplete="current-password">
+    </label>
+    <button id="connect-btn" type="submit">Conectar</button>
+    <button id="disconnect-btn" type="button" disabled>Desconectar</button>
+  </form>
+  <div class="tools">
+    <label class="check"><input id="view-only" type="checkbox"> Solo ver</label>
+    <button id="cad-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr">Ctrl+Alt+Supr</button>
+    <button id="fullscreen-btn" type="button" disabled>Pantalla completa</button>
+  </div>
+  <span id="status" role="status">Sin conexión</span>
+</header>
+
+<main id="screen-wrap">
+  <div id="screen"></div>
+  <div id="placeholder">
+    <h1>Cliente VNC en el navegador</h1>
+    <p>Introduce la IP del equipo y pulsa <strong>Conectar</strong>. El puerto VNC habitual es el 5900
+       (display :0); para el display :1 usa el 5901, y así sucesivamente.</p>
+    <p>Si el servidor pide contraseña o usuario, se te pedirán aquí mismo durante la conexión.</p>
+  </div>
+</main>
+
+<dialog id="credentials-dialog">
+  <form method="dialog" id="credentials-form">
+    <h2>El servidor pide credenciales</h2>
+    <p id="credentials-text">Introduce las credenciales VNC.</p>
+    <label id="cred-username-row">Usuario
+      <input id="cred-username" type="text" autocomplete="username">
+    </label>
+    <label id="cred-password-row">Contraseña
+      <input id="cred-password" type="password" autocomplete="current-password">
+    </label>
+    <div class="dialog-buttons">
+      <button value="cancel" formnovalidate>Cancelar</button>
+      <button id="cred-submit" value="ok">Enviar</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

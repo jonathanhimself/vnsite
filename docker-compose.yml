@@ -1,0 +1,13 @@
+services:
+  vnsite:
+    build: .
+    container_name: vnsite
+    restart: unless-stopped
+    ports:
+      - "6080:6080"
+    environment:
+      # Optional but strongly recommended: protect the page itself.
+      # Anyone who can open vnsite can try to connect to VNC servers
+      # reachable from this machine.
+      VNSITE_USER: ${VNSITE_USER:-}
+      VNSITE_PASSWORD: ${VNSITE_PASSWORD:-}

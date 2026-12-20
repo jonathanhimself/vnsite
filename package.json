@@ -1,0 +1,17 @@
+{
+  "name": "vnsite",
+  "version": "0.1.0",
+  "description": "Cliente VNC web: introduce una IP y conecta desde el navegador (noVNC + puente WebSocket/TCP)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@novnc/novnc": "^1.7.0",
+    "ws": "^8.23.4"
+  },
+  "type": "module"
+}
