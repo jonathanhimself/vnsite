@@ -5,6 +5,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { ftConnect, ftList, ftDownload, ftUpload } from './ft.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 6080);
@@ -46,6 +47,68 @@ function sendFile(res, filePath) {
   });
 }
 
+function readBody(req, limit = 64 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (d) => {
+      size += d.length;
+      if (size > limit) { reject(new Error('Archivo demasiado grande')); req.destroy(); return; }
+      chunks.push(d);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+async function handleFt(req, res, url) {
+  const host = (url.searchParams.get('host') || '').trim();
+  const port = Number(url.searchParams.get('port') || 5900);
+  const password = req.headers['x-vnc-password'] || '';
+  if (!/^[A-Za-z0-9._-]+$/.test(host) || !Number.isInteger(port)) {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Destino no válido' }));
+    return;
+  }
+  let conn;
+  try {
+    conn = await ftConnect({ host, port, password });
+    if (!conn.supported) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ supported: false, reason: conn.reason }));
+      return;
+    }
+    if (url.pathname === '/api/ft/list') {
+      const out = await ftList(conn, url.searchParams.get('path') || '');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ supported: true, ...out }));
+    } else if (url.pathname === '/api/ft/download') {
+      const p = url.searchParams.get('path') || '';
+      const data = await ftDownload(conn, p);
+      const name = p.split(/[\\/]/).pop() || 'archivo';
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${name.replace(/"/g, '')}"`,
+        'Content-Length': data.length,
+      });
+      res.end(data);
+    } else if (url.pathname === '/api/ft/upload' && req.method === 'POST') {
+      const p = url.searchParams.get('path') || '';
+      const data = await readBody(req);
+      await ftUpload(conn, p, data);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, bytes: data.length }));
+    } else {
+      res.writeHead(404); res.end();
+    }
+  } catch (err) {
+    res.writeHead(502, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: err.message }));
+  } finally {
+    if (conn && conn.sock) conn.sock.destroy();
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (!authorized(req)) {
     res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="vnsite"' });
@@ -53,6 +116,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname.startsWith('/api/ft/')) { handleFt(req, res, url); return; }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, app: 'vnsite' }));

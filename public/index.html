@@ -29,6 +29,7 @@
     <label class="check"><input id="view-only" type="checkbox"> Solo ver</label>
     <div id="screen-switcher" class="screen-switcher" role="group" aria-label="Pantallas" hidden></div>
     <button id="cad-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr">Ctrl+Alt+Supr</button>
+    <button id="files-btn" type="button" disabled title="Explorador de archivos del PC (si el servidor VNC lo permite)">Archivos</button>
     <button id="fullscreen-btn" type="button" disabled>Pantalla completa</button>
   </div>
   <span id="status" role="status">Sin conexión</span>
@@ -36,6 +37,7 @@
 
 <nav id="session-tabs" aria-label="Sesiones" hidden></nav>
 
+<div id="workspace">
 <main id="screen-wrap">
   <div id="screens"></div>
   <div id="placeholder">
@@ -45,6 +47,24 @@
     <p>Si el servidor pide contraseña o usuario, se te pedirán aquí mismo durante la conexión.</p>
   </div>
 </main>
+
+<aside id="files-panel" hidden>
+  <div class="files-head">
+    <span class="files-title">Archivos</span>
+    <button id="files-refresh" type="button" title="Actualizar">↻</button>
+    <button id="files-close" type="button" title="Ocultar panel">×</button>
+  </div>
+  <div id="files-path" class="files-path"></div>
+  <div id="files-list" class="files-list"></div>
+  <div class="files-foot">
+    <label class="files-upload">
+      Subir archivo
+      <input id="files-input" type="file" hidden>
+    </label>
+    <span id="files-status" class="files-status"></span>
+  </div>
+</aside>
+</div>
 
 <dialog id="credentials-dialog">
   <form method="dialog" id="credentials-form">

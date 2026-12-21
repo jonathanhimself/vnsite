@@ -125,6 +125,7 @@ function updateUI() {
   $('disconnect-btn').disabled = !session;
   $('cad-btn').disabled = !connected;
   $('fullscreen-btn').disabled = !connected;
+  $('files-btn').disabled = !connected;
   $('view-only').checked = session ? session.viewOnly : false;
   placeholder.style.display = sessions.size === 0 ? 'flex' : 'none';
   if (session) {
@@ -227,6 +228,7 @@ form.addEventListener('submit', (event) => {
     port,
     label: `${host}:${port}`,
     username: $('username').value,
+    password: $('password').value,
     desktopName: '',
     el,
     rfb: null,
@@ -277,6 +279,7 @@ form.addEventListener('submit', (event) => {
       return;
     }
     if (entered.username) session.username = entered.username;
+    if (entered.password) session.password = entered.password;
     rfb.sendCredentials(entered);
   });
 
@@ -319,4 +322,127 @@ window.addEventListener('resize', () => {
   // noVNC reajusta su viewport en un requestAnimationFrame tras el resize;
   // reaplicamos la vista de una pantalla justo después de ese reajuste.
   requestAnimationFrame(() => requestAnimationFrame(() => applyScreen(session)));
+});
+
+// --- Explorador de archivos (TightVNC FT) ---
+let filesPath = '';
+let filesOpen = false;
+
+function ftHeaders(session) {
+  return { 'x-vnc-password': session.password || '' };
+}
+function ftUrl(session, action, path) {
+  return `/api/ft/${action}?host=${encodeURIComponent(session.host)}&port=${session.port}&path=${encodeURIComponent(path)}`;
+}
+function joinPath(base, name) {
+  if (!base) return name;
+  return base.replace(/[\\/]+$/, '') + '\\' + name;
+}
+function fmtSize(n) {
+  if (!n) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1048576).toFixed(1)} MB`;
+  return `${(n / 1073741824).toFixed(2)} GB`;
+}
+
+async function loadFiles(path) {
+  const session = active();
+  const list = $('files-list');
+  const status = $('files-status');
+  if (!session) return;
+  filesPath = path;
+  $('files-path').textContent = path || 'Raíz (unidades)';
+  list.innerHTML = '<div class="files-empty">Cargando…</div>';
+  status.textContent = '';
+  try {
+    const res = await fetch(ftUrl(session, 'list', path), { headers: ftHeaders(session) });
+    const data = await res.json();
+    if (!data.supported) {
+      list.innerHTML = `<div class="files-empty">Este PC no permite intercambio de archivos por VNC.<br>${data.reason || ''}</div>`;
+      return;
+    }
+    if (data.error) {
+      list.innerHTML = `<div class="files-empty">${data.error}</div>`;
+      return;
+    }
+    list.innerHTML = '';
+    if (path) {
+      const up = document.createElement('button');
+      up.className = 'file-row';
+      up.innerHTML = '<span class="file-icon">↩</span><span class="file-name">..</span>';
+      up.addEventListener('click', () => {
+        const parent = path.replace(/[\\/]+$/, '').split(/[\\/]/).slice(0, -1).join('\\');
+        loadFiles(parent ? parent + '\\' : '');
+      });
+      list.appendChild(up);
+    }
+    const entries = (data.entries || []).sort((a, b) =>
+      (b.dir - a.dir) || a.name.localeCompare(b.name));
+    if (!entries.length) {
+      list.innerHTML += '<div class="files-empty">Carpeta vacía.</div>';
+    }
+    for (const entry of entries) {
+      const row = document.createElement('button');
+      row.className = 'file-row';
+      row.innerHTML = `<span class="file-icon">${entry.dir ? '📁' : '📄'}</span>` +
+        `<span class="file-name"></span><span class="file-size">${entry.dir ? '' : fmtSize(entry.size)}</span>`;
+      row.querySelector('.file-name').textContent = entry.name;
+      row.title = entry.dir ? `Abrir ${entry.name}` : `Descargar ${entry.name}`;
+      row.addEventListener('click', async () => {
+        if (entry.dir) { loadFiles(joinPath(path, entry.name) + '\\'); return; }
+        status.textContent = `Descargando ${entry.name}…`;
+        try {
+          const r = await fetch(ftUrl(session, 'download', joinPath(path, entry.name)),
+            { headers: ftHeaders(session) });
+          if (!r.ok) throw new Error((await r.json()).error || 'Error');
+          const blob = await r.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = entry.name;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          status.textContent = 'Descargado.';
+        } catch (err) {
+          status.textContent = `Error: ${err.message}`;
+        }
+      });
+      list.appendChild(row);
+    }
+  } catch (err) {
+    list.innerHTML = `<div class="files-empty">Error: ${err.message}</div>`;
+  }
+}
+
+$('files-btn').addEventListener('click', () => {
+  filesOpen = !filesOpen;
+  $('files-panel').hidden = !filesOpen;
+  if (filesOpen) loadFiles(filesPath);
+  const session = active();
+  if (session && session.connected) {
+    requestAnimationFrame(() => requestAnimationFrame(() => applyScreen(session)));
+  }
+});
+$('files-close').addEventListener('click', () => $('files-btn').click());
+$('files-refresh').addEventListener('click', () => loadFiles(filesPath));
+$('files-input').addEventListener('change', async (e) => {
+  const session = active();
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!session || !file) return;
+  const status = $('files-status');
+  status.textContent = `Subiendo ${file.name}…`;
+  try {
+    const res = await fetch(ftUrl(session, 'upload', joinPath(filesPath, file.name)), {
+      method: 'POST',
+      headers: ftHeaders(session),
+      body: file,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error');
+    status.textContent = 'Subido.';
+    loadFiles(filesPath);
+  } catch (err) {
+    status.textContent = `Error: ${err.message}`;
+  }
 });
