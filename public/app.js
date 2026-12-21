@@ -32,14 +32,18 @@ function applyScreen() {
     return;
   }
   const display = rfb._display;
-  const screenW = rfb._fbWidth / screenCount;
+  const screenW = Math.round(rfb._fbWidth / screenCount);
   const wrap = $('screen-wrap');
+  // El viewport de noVNC se mide en píxeles del framebuffer remoto y la
+  // escala solo afecta al tamaño CSS del canvas. Además, noVNC reajusta el
+  // viewport al tamaño del contenedor en cada resize de ventana, así que
+  // hay que reaplicar la vista tras esos reajustes (ver listener de resize).
   rfb.scaleViewport = false;
   rfb.clipViewport = true;
+  display.viewportChangeSize(screenW, rfb._fbHeight);
   display.scale = Math.min(wrap.clientWidth / screenW, wrap.clientHeight / rfb._fbHeight);
-  display.viewportChangeSize(wrap.clientWidth, wrap.clientHeight);
   const vp = display._viewportLoc;
-  display.viewportChangePos(Math.round((screenIndex - 1) * screenW) - vp.x, -vp.y);
+  display.viewportChangePos((screenIndex - 1) * screenW - vp.x, -vp.y);
 }
 
 function setStatus(text, kind = '') {
@@ -149,7 +153,12 @@ $('screen-btn').addEventListener('click', () => {
   applyScreen();
   rfb.focus();
 });
-window.addEventListener('resize', () => { if (rfb && screenIndex > 0) applyScreen(); });
+window.addEventListener('resize', () => {
+  if (!rfb || screenIndex === 0) return;
+  // noVNC reajusta su viewport en un requestAnimationFrame tras el resize;
+  // reaplicamos la vista de una pantalla justo después de ese reajuste.
+  requestAnimationFrame(() => requestAnimationFrame(() => applyScreen()));
+});
 $('view-only').addEventListener('change', (e) => { if (rfb) rfb.viewOnly = e.target.checked; });
 $('cad-btn').addEventListener('click', () => { if (rfb) rfb.sendCtrlAltDel(); });
 $('fullscreen-btn').addEventListener('click', () => {
