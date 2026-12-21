@@ -2,8 +2,12 @@ FROM node:22-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js rdp-proxy.js ./
+COPY server.js rdp-proxy.js db.js ./
 COPY public ./public
 ENV PORT=6080
+ENV VNSITE_DATA_DIR=/data
+RUN mkdir -p /data && chown node:node /data
+VOLUME ["/data"]
+USER node
 EXPOSE 6080
 CMD ["node", "server.js"]

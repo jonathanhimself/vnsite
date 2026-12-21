@@ -8,6 +8,7 @@
 </head>
 <body>
 <header id="toolbar">
+  <button id="sidebar-toggle" type="button" title="Mostrar u ocultar la libreta" aria-label="Mostrar u ocultar la libreta">☰</button>
   <span class="logo">vnsite</span>
   <form id="connect-form">
     <div class="proto-switch" role="group" aria-label="Protocolo">
@@ -43,10 +44,25 @@
     <div id="screen-switcher" class="screen-switcher" role="group" aria-label="Pantallas" hidden></div>
     <button id="cad-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr">Ctrl+Alt+Supr</button>
     <button id="fullscreen-btn" type="button" disabled>Pantalla completa</button>
+    <button id="save-conn-btn" type="button" title="Guardar esta conexión en tu libreta">★ Guardar</button>
+    <button id="admin-btn" type="button" hidden>Usuarios</button>
+    <span id="user-chip" title="Tu cuenta"></span>
+    <button id="logout-btn" type="button">Salir</button>
   </div>
   <span id="status" role="status">Sin conexión</span>
 </header>
 
+<div id="workspace">
+<aside id="address-book" aria-label="Libreta de direcciones">
+  <div class="ab-head">
+    <h2>Libreta</h2>
+    <button id="ab-new" type="button">+ Nuevo PC</button>
+  </div>
+  <input id="ab-search" type="search" placeholder="Buscar persona o IP…" autocomplete="off">
+  <div id="ab-list"></div>
+  <p id="ab-empty" hidden>Tu libreta está vacía.<br>Pulsa «+ Nuevo PC» o guarda una conexión abierta con ★ Guardar.</p>
+</aside>
+<div id="main-col">
 <nav id="session-tabs" aria-label="Sesiones" hidden></nav>
 
 <main id="screen-wrap">
@@ -59,7 +75,75 @@
        pide credenciales, se te pedirán aquí mismo durante la conexión.</p>
   </div>
 </main>
+</div>
+</div>
 
+<div id="login-overlay" hidden>
+  <form id="login-form">
+    <span class="logo">vnsite</span>
+    <p>Entra con tu cuenta para ver tu libreta de PCs.</p>
+    <label>Usuario
+      <input id="login-username" type="text" autocomplete="username" required>
+    </label>
+    <label>Contraseña
+      <input id="login-password" type="password" autocomplete="current-password" required>
+    </label>
+    <p id="login-error" role="alert"></p>
+    <button type="submit">Entrar</button>
+  </form>
+</div>
+
+<dialog id="entry-dialog">
+  <form id="entry-form">
+    <h2 id="entry-title">Nuevo PC</h2>
+    <label>Nombre de la persona
+      <input id="entry-name" type="text" placeholder="Ej.: Lois Jacquot" required>
+    </label>
+    <label>Protocolo
+      <select id="entry-protocol">
+        <option value="vnc">VNC</option>
+        <option value="rdp">RDP</option>
+      </select>
+    </label>
+    <label>IP o host
+      <input id="entry-host" type="text" placeholder="192.168.1.50" required>
+    </label>
+    <label>Puerto
+      <input id="entry-port" type="number" value="5900" min="1" max="65535" required>
+    </label>
+    <label>Usuario
+      <input id="entry-username" type="text" autocomplete="off">
+    </label>
+    <label>Contraseña (se guarda cifrada)
+      <input id="entry-password" type="password" autocomplete="new-password" placeholder="(opcional)">
+    </label>
+    <label class="check" id="entry-clear-row" hidden><input id="entry-clear-password" type="checkbox"> Borrar la contraseña guardada</label>
+    <label class="check"><input id="entry-favorite" type="checkbox"> Favorito</label>
+    <p class="dialog-error" id="entry-error" role="alert"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="entry-cancel">Cancelar</button>
+      <button type="submit">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="admin-dialog">
+  <h2>Usuarios</h2>
+  <form id="admin-create">
+    <input id="admin-new-username" type="text" placeholder="Usuario nuevo" required>
+    <input id="admin-new-password" type="password" placeholder="Contraseña (mín. 8)" autocomplete="new-password" required>
+    <select id="admin-new-role">
+      <option value="user">Usuario</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button type="submit">Crear</button>
+  </form>
+  <div id="admin-list"></div>
+  <p class="dialog-error" id="admin-error" role="alert"></p>
+  <div class="dialog-buttons">
+    <button type="button" id="admin-close">Cerrar</button>
+  </div>
+</dialog>
 
 <dialog id="credentials-dialog">
   <form method="dialog" id="credentials-form">
