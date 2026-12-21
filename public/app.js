@@ -8,6 +8,39 @@ const placeholder = $('placeholder');
 const dialog = $('credentials-dialog');
 
 let rfb = null;
+let screenIndex = 0; // 0 = todas las pantallas; 1..n = una pantalla concreta
+let screenCount = 1;
+
+function detectScreens() {
+  if (!rfb || !rfb._fbWidth || !rfb._fbHeight) return 1;
+  // Un escritorio mucho más ancho que un monitor 16:9 casi seguro son
+  // varios monitores en fila (p. ej. 3840x1080 = 2 x 1920x1080).
+  const n = Math.round(rfb._fbWidth / (rfb._fbHeight * 16 / 9));
+  return Math.max(1, Math.min(n, 4));
+}
+
+function applyScreen() {
+  const btn = $('screen-btn');
+  if (!rfb) { btn.textContent = 'Pantalla: todas'; return; }
+  screenCount = detectScreens();
+  if (screenIndex > screenCount) screenIndex = 0;
+  btn.disabled = screenCount < 2;
+  btn.textContent = screenIndex === 0 ? 'Pantalla: todas' : `Pantalla: ${screenIndex}/${screenCount}`;
+  if (screenIndex === 0) {
+    rfb.clipViewport = false;
+    rfb.scaleViewport = true;
+    return;
+  }
+  const display = rfb._display;
+  const screenW = rfb._fbWidth / screenCount;
+  const wrap = $('screen-wrap');
+  rfb.scaleViewport = false;
+  rfb.clipViewport = true;
+  display.scale = Math.min(wrap.clientWidth / screenW, wrap.clientHeight / rfb._fbHeight);
+  display.viewportChangeSize(Math.round(screenW * display.scale), Math.round(rfb._fbHeight * display.scale));
+  const vp = display._viewportLoc;
+  display.viewportChangePos(Math.round((screenIndex - 1) * screenW) - vp.x, -vp.y);
+}
 
 function setStatus(text, kind = '') {
   statusEl.textContent = text;
@@ -19,6 +52,7 @@ function setConnectedUI(connected) {
   $('disconnect-btn').disabled = !connected;
   $('cad-btn').disabled = !connected;
   $('fullscreen-btn').disabled = !connected;
+  if (!connected) { screenIndex = 0; $('screen-btn').disabled = true; $('screen-btn').textContent = 'Pantalla: todas'; }
   placeholder.style.display = connected ? 'none' : 'block';
 }
 
@@ -71,6 +105,8 @@ form.addEventListener('submit', (event) => {
   rfb.addEventListener('connect', () => {
     setStatus(`Conectado a ${host}:${port}`, 'ok');
     setConnectedUI(true);
+    screenIndex = 0;
+    applyScreen();
     rfb.focus();
   });
 
@@ -106,6 +142,14 @@ form.addEventListener('submit', (event) => {
 });
 
 $('disconnect-btn').addEventListener('click', () => { if (rfb) rfb.disconnect(); });
+$('screen-btn').addEventListener('click', () => {
+  if (!rfb) return;
+  screenCount = detectScreens();
+  screenIndex = (screenIndex + 1) % (screenCount + 1);
+  applyScreen();
+  rfb.focus();
+});
+window.addEventListener('resize', () => { if (rfb && screenIndex > 0) applyScreen(); });
 $('view-only').addEventListener('change', (e) => { if (rfb) rfb.viewOnly = e.target.checked; });
 $('cad-btn').addEventListener('click', () => { if (rfb) rfb.sendCtrlAltDel(); });
 $('fullscreen-btn').addEventListener('click', () => {
