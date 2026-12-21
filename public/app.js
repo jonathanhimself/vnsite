@@ -16,6 +16,21 @@ let nextId = 1;
 
 const active = () => sessions.get(activeId) || null;
 
+// Calidad de imagen (JPEG del encoding Tight) y nivel de compresión:
+// menor calidad = menos ancho de banda y conexión más ágil en redes lentas.
+const QUALITY_PRESETS = {
+  9: { quality: 9, compression: 2 },
+  6: { quality: 6, compression: 2 },
+  4: { quality: 4, compression: 5 },
+  2: { quality: 2, compression: 7 },
+  0: { quality: 0, compression: 9 },
+};
+function applyQuality(session) {
+  const preset = QUALITY_PRESETS[session.quality] || QUALITY_PRESETS[6];
+  session.rfb.qualityLevel = preset.quality;
+  session.rfb.compressionLevel = preset.compression;
+}
+
 function setStatus(text, kind = '') {
   statusEl.textContent = text;
   statusEl.className = kind;
@@ -126,6 +141,7 @@ function updateUI() {
   $('cad-btn').disabled = !connected;
   $('fullscreen-btn').disabled = !connected;
   $('view-only').checked = session ? session.viewOnly : false;
+  if (session) $('quality').value = String(session.quality);
   placeholder.style.display = sessions.size === 0 ? 'flex' : 'none';
   if (session) {
     setStatus(session.statusText, session.statusKind);
@@ -235,6 +251,7 @@ form.addEventListener('submit', (event) => {
     screenIndex: 0,
     screenCount: 1,
     viewOnly: $('view-only').checked,
+    quality: Number($('quality').value),
     statusText: `Conectando a ${host}:${port}…`,
     statusKind: '',
   };
@@ -245,6 +262,7 @@ form.addEventListener('submit', (event) => {
   rfb.scaleViewport = true;
   rfb.resizeSession = false;
   rfb.viewOnly = session.viewOnly;
+  applyQuality(session);
   rfb.focusOnClick = true;
 
   rfb.addEventListener('connect', () => {
@@ -319,4 +337,12 @@ window.addEventListener('resize', () => {
   // noVNC reajusta su viewport en un requestAnimationFrame tras el resize;
   // reaplicamos la vista de una pantalla justo después de ese reajuste.
   requestAnimationFrame(() => requestAnimationFrame(() => applyScreen(session)));
+});
+
+
+$('quality').addEventListener('change', (e) => {
+  const session = active();
+  if (!session) return;
+  session.quality = Number(e.target.value);
+  applyQuality(session);
 });

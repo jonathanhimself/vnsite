@@ -27,6 +27,15 @@
   </form>
   <div class="tools">
     <label class="check"><input id="view-only" type="checkbox"> Solo ver</label>
+    <label class="quality-label">Calidad
+      <select id="quality" title="Calidad de imagen: menor calidad = conexión más rápida en redes lentas">
+        <option value="9">Máxima</option>
+        <option value="6" selected>Alta</option>
+        <option value="4">Media</option>
+        <option value="2">Baja</option>
+        <option value="0">Mínima (rápida)</option>
+      </select>
+    </label>
     <div id="screen-switcher" class="screen-switcher" role="group" aria-label="Pantallas" hidden></div>
     <button id="cad-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr">Ctrl+Alt+Supr</button>
     <button id="fullscreen-btn" type="button" disabled>Pantalla completa</button>
@@ -45,6 +54,7 @@
     <p>Si el servidor pide contraseña o usuario, se te pedirán aquí mismo durante la conexión.</p>
   </div>
 </main>
+
 
 <dialog id="credentials-dialog">
   <form method="dialog" id="credentials-form">
