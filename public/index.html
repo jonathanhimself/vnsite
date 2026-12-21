@@ -13,48 +13,58 @@
 </head>
 <body>
 <header id="toolbar">
-  <button id="sidebar-toggle" type="button" title="Mostrar u ocultar la libreta" aria-label="Mostrar u ocultar la libreta">☰</button>
+  <button id="sidebar-toggle" class="icon-btn" type="button" title="Mostrar u ocultar la libreta" aria-label="Mostrar u ocultar la libreta">☰</button>
   <img class="logo-img" src="/vnsite-dark.svg" alt="vnsite">
   <form id="connect-form">
     <div class="proto-switch" role="group" aria-label="Protocolo">
       <button type="button" id="proto-vnc" class="active" aria-pressed="true">VNC</button>
       <button type="button" id="proto-rdp" aria-pressed="false">RDP</button>
     </div>
-    <label>IP o host
-      <input id="host" type="text" placeholder="192.168.1.50" autocomplete="off" required>
+    <label class="field"><span class="sr-only">IP o host</span>
+      <input id="host" type="text" placeholder="IP o host" title="IP o host del equipo" aria-label="IP o host" autocomplete="off" required>
     </label>
-    <label>Puerto
-      <input id="port" type="number" value="5900" min="1" max="65535" required>
+    <label class="field"><span class="sr-only">Puerto</span>
+      <input id="port" type="number" value="5900" min="1" max="65535" title="Puerto (5900 VNC · 3389 RDP)" aria-label="Puerto" required>
     </label>
-    <label>Usuario
-      <input id="username" type="text" placeholder="(si lo pide)" autocomplete="username">
+    <label class="field"><span class="sr-only">Usuario</span>
+      <input id="username" type="text" placeholder="Usuario" title="Usuario (si lo pide)" aria-label="Usuario" autocomplete="username">
     </label>
-    <label>Contraseña
-      <input id="password" type="password" placeholder="(si la pide)" autocomplete="current-password">
+    <label class="field"><span class="sr-only">Contraseña</span>
+      <input id="password" type="password" placeholder="Contraseña" title="Contraseña (si la pide)" aria-label="Contraseña" autocomplete="current-password">
     </label>
     <button id="connect-btn" type="submit">Conectar</button>
-    <button id="disconnect-btn" type="button" disabled>Desconectar</button>
+    <button id="disconnect-btn" class="icon-btn" type="button" disabled title="Desconectar la sesión activa" aria-label="Desconectar">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg>
+    </button>
   </form>
+  <span class="toolbar-sep" aria-hidden="true"></span>
   <div class="tools">
-    <label class="check"><input id="view-only" type="checkbox"> Solo ver</label>
-    <label class="quality-label">Calidad
-      <select id="quality" title="Calidad de imagen: menor calidad = conexión más rápida en redes lentas">
+    <label class="check" title="Solo ver: no enviar teclado ni ratón"><input id="view-only" type="checkbox"> Solo ver</label>
+    <label class="quality-label"><span class="sr-only">Calidad</span>
+      <select id="quality" aria-label="Calidad de imagen" title="Calidad de imagen: menor calidad = conexión más rápida en redes lentas">
         <option value="9">Máxima</option>
         <option value="6" selected>Alta</option>
         <option value="4">Media</option>
         <option value="2">Baja</option>
-        <option value="0">Mínima (rápida)</option>
+        <option value="0">Mínima</option>
       </select>
     </label>
     <div id="screen-switcher" class="screen-switcher" role="group" aria-label="Pantallas" hidden></div>
-    <button id="cad-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr">Ctrl+Alt+Supr</button>
-    <button id="fullscreen-btn" type="button" disabled>Pantalla completa</button>
-    <button id="save-conn-btn" type="button" title="Guardar esta conexión en tu libreta">★ Guardar</button>
-    <button id="admin-btn" type="button" hidden>Usuarios</button>
+    <button id="cad-btn" class="icon-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr" aria-label="Enviar Ctrl+Alt+Supr">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></svg>
+    </button>
+    <button id="fullscreen-btn" class="icon-btn" type="button" disabled title="Pantalla completa" aria-label="Pantalla completa">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+    <button id="save-conn-btn" class="icon-btn" type="button" title="Guardar esta conexión en tu libreta" aria-label="Guardar esta conexión en tu libreta">★</button>
+  </div>
+  <span id="status" role="status">Sin conexión</span>
+  <span class="toolbar-sep" aria-hidden="true"></span>
+  <div class="user-group">
+    <button id="admin-btn" type="button" hidden title="Gestionar usuarios">Usuarios</button>
     <span id="user-chip" title="Tu cuenta"></span>
     <button id="logout-btn" type="button">Salir</button>
   </div>
-  <span id="status" role="status">Sin conexión</span>
 </header>
 
 <div id="workspace">
