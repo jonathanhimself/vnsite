@@ -5,6 +5,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { handleRdpConnection } from './rdp-proxy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 6080);
@@ -20,6 +21,7 @@ const MIME = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
 };
 
 function authorized(req) {
@@ -70,6 +72,14 @@ const server = http.createServer((req, res) => {
     sendFile(res, filePath);
     return;
   }
+  if (url.pathname.startsWith('/ironrdp/')) {
+    const rel = url.pathname.slice('/ironrdp/'.length);
+    const base = path.join(__dirname, 'node_modules', 'ironrdp-wasm', 'pkg');
+    const filePath = path.normalize(path.join(base, rel));
+    if (!filePath.startsWith(base)) { res.writeHead(403); res.end(); return; }
+    sendFile(res, filePath);
+    return;
+  }
   const filePath = path.normalize(path.join(__dirname, 'public', url.pathname));
   if (!filePath.startsWith(path.join(__dirname, 'public'))) { res.writeHead(403); res.end(); return; }
   sendFile(res, filePath);
@@ -83,9 +93,13 @@ const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname !== '/websockify') { socket.destroy(); return; }
+  if (url.pathname !== '/websockify' && url.pathname !== '/rdp') { socket.destroy(); return; }
   if (!authorized(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
 
+  if (url.pathname === '/rdp') {
+    wss.handleUpgrade(req, socket, head, (ws) => handleRdpConnection(ws));
+    return;
+  }
   const host = (url.searchParams.get('host') || '').trim();
   const port = Number(url.searchParams.get('port') || 5900);
   const hostOk = /^[A-Za-z0-9._-]+$/.test(host) && host.length <= 253;

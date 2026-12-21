@@ -3,13 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vnsite — Cliente VNC web</title>
+<title>vnsite — Cliente VNC/RDP web</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="toolbar">
   <span class="logo">vnsite</span>
   <form id="connect-form">
+    <div class="proto-switch" role="group" aria-label="Protocolo">
+      <button type="button" id="proto-vnc" class="active" aria-pressed="true">VNC</button>
+      <button type="button" id="proto-rdp" aria-pressed="false">RDP</button>
+    </div>
     <label>IP o host
       <input id="host" type="text" placeholder="192.168.1.50" autocomplete="off" required>
     </label>
@@ -48,10 +52,11 @@
 <main id="screen-wrap">
   <div id="screens"></div>
   <div id="placeholder">
-    <h1>Cliente VNC en el navegador</h1>
-    <p>Introduce la IP del equipo y pulsa <strong>Conectar</strong>. El puerto VNC habitual es el 5900
-       (display :0); para el display :1 usa el 5901, y así sucesivamente.</p>
-    <p>Si el servidor pide contraseña o usuario, se te pedirán aquí mismo durante la conexión.</p>
+    <h1>Cliente VNC/RDP en el navegador</h1>
+    <p>Elige <strong>VNC</strong> o <strong>RDP</strong>, introduce la IP del equipo y pulsa <strong>Conectar</strong>.
+       El puerto habitual es el 5900 para VNC y el 3389 para RDP.</p>
+    <p>Para RDP introduce usuario y contraseña de Windows antes de conectar. Para VNC, si el servidor
+       pide credenciales, se te pedirán aquí mismo durante la conexión.</p>
   </div>
 </main>
 
