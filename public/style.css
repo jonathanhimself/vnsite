@@ -176,3 +176,8 @@ dialog input { width: 100%; }
   #address-book { position: absolute; z-index: 20; height: 100%; box-shadow: 4px 0 18px rgba(0,0,0,.5); }
   #workspace { position: relative; }
 }
+
+/* Logotipo */
+.logo-img { height: 30px; width: auto; display: block; }
+.login-logo { height: 54px; margin: 0 auto 4px; }
+.placeholder-logo { height: 72px; margin: 0 auto 18px; }

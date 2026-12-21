@@ -4,12 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>vnsite — Cliente VNC/RDP web</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1220">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="toolbar">
   <button id="sidebar-toggle" type="button" title="Mostrar u ocultar la libreta" aria-label="Mostrar u ocultar la libreta">☰</button>
-  <span class="logo">vnsite</span>
+  <img class="logo-img" src="/vnsite-dark.svg" alt="vnsite">
   <form id="connect-form">
     <div class="proto-switch" role="group" aria-label="Protocolo">
       <button type="button" id="proto-vnc" class="active" aria-pressed="true">VNC</button>
@@ -68,6 +73,7 @@
 <main id="screen-wrap">
   <div id="screens"></div>
   <div id="placeholder">
+    <img class="logo-img placeholder-logo" src="/vnsite-dark.svg" alt="vnsite">
     <h1>Cliente VNC/RDP en el navegador</h1>
     <p>Elige <strong>VNC</strong> o <strong>RDP</strong>, introduce la IP del equipo y pulsa <strong>Conectar</strong>.
        El puerto habitual es el 5900 para VNC y el 3389 para RDP.</p>
@@ -80,7 +86,7 @@
 
 <div id="login-overlay">
   <form id="login-form">
-    <span class="logo">vnsite</span>
+    <img class="logo-img login-logo" src="/vnsite-dark.svg" alt="vnsite">
     <p>Entra con tu cuenta para ver tu libreta de PCs.</p>
     <label>Usuario
       <input id="login-username" type="text" autocomplete="username" required>
