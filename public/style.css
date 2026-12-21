@@ -201,3 +201,45 @@ dialog input { width: 100%; }
 .logo-img { height: 26px; width: auto; display: block; }
 .login-logo { height: 54px; margin: 0 auto 4px; }
 .placeholder-logo { height: 72px; margin: 0 auto 18px; }
+
+/* ---------- SSH: terminal + explorador de archivos ---------- */
+.proto-pill.ssh { background: #b7791f; }
+#key-btn { background: #26344d; font-weight: 600; }
+#key-btn.has-key { background: #1f8a70; color: #fff; }
+#key-dialog { width: min(94vw, 560px); }
+.dialog-note { color: #b9c6da; font-size: 14px; line-height: 1.5; margin: 0; }
+dialog textarea {
+  width: 100%; background: #0d1219; color: #eef2f8; border: 1px solid #3a4c6b;
+  border-radius: 6px; padding: 8px 10px; font-size: 12.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical;
+}
+.ssh-layout { display: flex; height: 100%; }
+.ssh-term { flex: 1; min-width: 0; background: #000; padding: 6px 4px 4px 8px; }
+.ssh-term .xterm { height: 100%; }
+.file-explorer {
+  width: 320px; flex: none; display: flex; flex-direction: column;
+  background: #141c29; border-left: 2px solid #2b3a52; min-height: 0;
+}
+.fe-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 6px; }
+.fe-head h3 { margin: 0; font-size: 15px; flex: 1; }
+.fe-head button { background: #26344d; padding: 6px 10px; font-size: 13px; font-weight: 600; }
+.fe-path {
+  display: flex; gap: 6px; align-items: center; padding: 0 10px 8px;
+  color: #93a5c0; font-size: 13px;
+}
+.fe-path button { background: #26344d; padding: 4px 9px; font-size: 13px; flex: none; }
+.fe-crumbs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.fe-list { flex: 1; overflow-y: auto; padding: 0 6px 10px; }
+.fe-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: transparent; color: #eef2f8; font-weight: 500; font-size: 14px;
+  padding: 7px 8px; border-radius: 7px;
+}
+.fe-row:hover { background: #1a2436; }
+.fe-row .fe-icon { flex: none; width: 20px; text-align: center; }
+.fe-row .fe-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-row .fe-size { color: #7e90ab; font-size: 12px; flex: none; }
+.fe-row .fe-dl { flex: none; background: #26344d; padding: 3px 8px; font-size: 12px; border-radius: 5px; }
+.fe-status { padding: 6px 12px 10px; color: #93a5c0; font-size: 12.5px; min-height: 30px; }
+.fe-status.error { color: #ff9c9c; }
+@media (max-width: 900px) { .file-explorer { width: 240px; } }
