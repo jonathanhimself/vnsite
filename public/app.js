@@ -876,6 +876,9 @@ async function connectSsh(host, port, username = '', password = '', name = '', p
           <button type="button" class="fe-up" title="Carpeta superior">⬆</button>
           <span class="fe-crumbs"></span>
         </div>
+        <label class="fe-follow" title="Si está marcado, el explorador sigue la carpeta en la que estés en la terminal (cd)">
+          <input type="checkbox" class="fe-follow-check" checked> Follow terminal
+        </label>
         <div class="fe-list"></div>
         <div class="fe-status"></div>
       </aside>
@@ -891,6 +894,7 @@ async function connectSsh(host, port, username = '', password = '', name = '', p
     viewOnly: false, quality: Number($('quality').value),
     statusText: `Conectando por SSH a ${host}:${port}…`, statusKind: '',
     cwd: '/', opSeq: 1, downloads: new Map(),
+    followTerminal: true, termCwd: null, lastListId: 0, pendingList: null,
   };
   sessions.set(session.id, session);
   activateSession(session.id);
@@ -905,12 +909,30 @@ async function connectSsh(host, port, username = '', password = '', name = '', p
     fe.status.className = 'fe-status' + (isError ? ' error' : '');
   };
   const sendWs = (obj) => { if (session.ws && session.ws.readyState === WebSocket.OPEN) session.ws.send(JSON.stringify(obj)); };
-  const listDir = (dir) => {
+  const listDir = (dir, { follow = false } = {}) => {
+    const id = session.opSeq++;
+    session.lastListId = id;
+    session.pendingList = { id, prevCwd: session.cwd, follow };
     session.cwd = dir;
     fe.crumbs.textContent = dir;
     fe.crumbs.title = dir;
     feStatus('Cargando…');
-    sendWs({ t: 'list', id: session.opSeq++, path: dir });
+    sendWs({ t: 'list', id, path: dir });
+  };
+  // Follow terminal: la shell anuncia su carpeta con OSC 7 en cada prompt
+  // (hook que inyecta el servidor al conectar). Solo reaccionamos si el
+  // checkbox está marcado; al marcarlo, saltamos a la carpeta actual.
+  const followCheck = el.querySelector('.fe-follow-check');
+  followCheck.addEventListener('change', () => {
+    session.followTerminal = followCheck.checked;
+    if (session.followTerminal && session.termCwd && session.termCwd !== session.cwd) {
+      listDir(session.termCwd, { follow: true });
+    }
+  });
+  const onTermCwd = (dir) => {
+    if (!dir || dir === session.termCwd) { session.termCwd = dir || session.termCwd; return; }
+    session.termCwd = dir;
+    if (session.followTerminal && dir !== session.cwd) listDir(dir, { follow: true });
   };
   const joinPath = (dir, name) => (dir.endsWith('/') ? dir : dir + '/') + name;
 
@@ -983,8 +1005,28 @@ async function connectSsh(host, port, username = '', password = '', name = '', p
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
+    // OSC 7: file://host/ruta que anuncia la shell en cada prompt.
+    term.parser.registerOscHandler(7, (data) => {
+      const m = /^file:\/\/[^/]*(\/.*)$/.exec(data || '');
+      if (m) {
+        let dir = m[1];
+        try { dir = decodeURIComponent(dir); } catch { /* ruta tal cual */ }
+        onTermCwd(dir);
+      }
+      return true;
+    });
     term.open(el.querySelector('.ssh-term'));
     session.term = term; session.fitAddon = fitAddon;
+    // OSC 7: file://host/ruta que emite el hook de la shell en cada prompt.
+    term.parser.registerOscHandler(7, (data) => {
+      const m = /^file:\/\/[^/]*(\/.*)$/.exec(data);
+      if (m) {
+        let dir = m[1];
+        try { dir = decodeURIComponent(dir); } catch { /* ruta sin codificar */ }
+        onTermCwd(dir);
+      }
+      return true;
+    });
     requestAnimationFrame(() => { try { fitAddon.fit(); } catch {} });
 
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -1027,8 +1069,33 @@ async function connectSsh(host, port, username = '', password = '', name = '', p
             updateUI();
           }
           break;
-        case 'list': renderFiles(msg.entries); break;
-        case 'op-error': feStatus(msg.message, true); break;
+        case 'list':
+          if (msg.id !== session.lastListId) break; // respuesta vieja
+          session.pendingList = null;
+          if (msg.path) {
+            session.cwd = msg.path;
+            fe.crumbs.textContent = msg.path;
+            fe.crumbs.title = msg.path;
+          }
+          renderFiles(msg.entries);
+          break;
+        case 'op-error': {
+          const pending = session.pendingList;
+          if (pending && msg.id === pending.id) {
+            session.pendingList = null;
+            if (pending.follow) {
+              // La carpeta de la terminal no se puede listar: nos quedamos
+              // donde estábamos, sin dar la lata con errores.
+              session.cwd = pending.prevCwd;
+              fe.crumbs.textContent = pending.prevCwd;
+              fe.crumbs.title = pending.prevCwd;
+              feStatus('');
+              break;
+            }
+          }
+          feStatus(msg.message, true);
+          break;
+        }
         case 'mkdir-ok': listDir(session.cwd); break;
         case 'upload-ok': feStatus('Archivo subido ✓'); listDir(session.cwd); break;
         case 'download-start': break;

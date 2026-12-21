@@ -53,7 +53,42 @@ export function handleSshConnection(ws, user) {
     }
     if (!username) return fail('Falta el usuario SSH');
 
-    conn.on('ready', () => {
+    // Integración con la shell para «Follow terminal»: un hook de prompt
+    // que anuncia la carpeta actual con OSC 7 (file://h/ruta) y el
+    // navegador lo recoge. Se inyecta una línea al conectar (con espacio
+    // inicial para no ensuciar el historial donde se respeta) y la propia
+    // línea borra su eco de la pantalla. Solo bash/zsh/fish; cualquier
+    // otra shell simplemente no anuncia y el explorador no sigue.
+    function cwdHook(shellPath) {
+      const name = path.posix.basename(String(shellPath || ''));
+      let base = null;
+      if (name.includes('bash')) {
+        base = ' __v(){ printf \'\\033]7;file://h%s\\007\' "$PWD"; };'
+          + 'PROMPT_COMMAND="__v${PROMPT_COMMAND:+;$PROMPT_COMMAND}";__v';
+      } else if (name.includes('zsh')) {
+        base = ' __v(){ printf \'\\033]7;file://h%s\\007\' "$PWD"; };'
+          + 'precmd_functions+=(__v);__v';
+      } else if (name.includes('fish')) {
+        base = ' function __v --on-event fish_prompt;'
+          + ' printf \'\\033]7;file://h%s\\007\' $PWD; end; __v';
+      }
+      if (!base) return null;
+      // Sufijo que borra las líneas que ocupó el eco de esta línea
+      // (prompt incluido, ~30 columnas de margen) y deja el cursor donde
+      // la shell pintará el siguiente prompt.
+      const cols = Math.max(40, Number(cfg.cols) || 120);
+      let lines = 1;
+      let suffix = '';
+      for (let i = 0; i < 3; i++) {
+        suffix = `;printf '\\033[${lines}A${'\\033[2K\\033[B'.repeat(lines)}\\033[${lines}A\\r'`;
+        const needed = Math.ceil((base.length + suffix.length + 30) / cols);
+        if (needed === lines) break;
+        lines = needed;
+      }
+      return base + suffix + '\r';
+    }
+
+    function openShell(shellPath) {
       conn.shell({ term: 'xterm-256color', cols: cfg.cols || 120, rows: cfg.rows || 36 },
         (err, shellStream) => {
           if (err) return fail(`No se pudo abrir la terminal: ${err.message}`);
@@ -61,6 +96,12 @@ export function handleSshConnection(ws, user) {
           stream.on('data', (d) => send({ t: 'output', d: d.toString('utf8') }));
           stream.stderr.on('data', (d) => send({ t: 'output', d: d.toString('utf8') }));
           stream.on('close', () => { send({ t: 'close' }); closeAll(); });
+          const hook = cwdHook(shellPath);
+          if (hook) {
+            // Pequeña espera a que la shell pinte su primer prompt; la
+            // entrada queda en el buffer del tty si aún está arrancando.
+            setTimeout(() => { if (!closed && stream) { try { stream.write(hook); } catch {} } }, 500);
+          }
           conn.sftp((sftpErr, sftpClient) => {
             if (!sftpErr) {
               sftp = sftpClient;
@@ -72,6 +113,23 @@ export function handleSshConnection(ws, user) {
             }
           });
         });
+    }
+
+    conn.on('ready', () => {
+      // Detectar la shell del usuario para inyectar el hook adecuado.
+      // Si el exec falla o tarda, se abre la terminal sin integración.
+      let opened = false;
+      const openOnce = (shellPath) => { if (!opened) { opened = true; openShell(shellPath); } };
+      const timer = setTimeout(() => openOnce(''), 2500);
+      try {
+        conn.exec('printf %s "$SHELL"', (err, execStream) => {
+          if (err) { clearTimeout(timer); return openOnce(''); }
+          let out = '';
+          execStream.on('data', (d) => { out += d.toString('utf8'); });
+          execStream.stderr.on('data', () => {});
+          execStream.on('close', () => { clearTimeout(timer); openOnce(out.trim()); });
+        });
+      } catch { clearTimeout(timer); openOnce(''); }
     });
     conn.on('error', (err) => fail(`SSH: ${err.message}`));
     conn.on('close', () => { send({ t: 'close' }); closeAll(); });
