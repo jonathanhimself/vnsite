@@ -37,7 +37,7 @@ function applyScreen() {
   rfb.scaleViewport = false;
   rfb.clipViewport = true;
   display.scale = Math.min(wrap.clientWidth / screenW, wrap.clientHeight / rfb._fbHeight);
-  display.viewportChangeSize(Math.round(screenW * display.scale), Math.round(rfb._fbHeight * display.scale));
+  display.viewportChangeSize(wrap.clientWidth, wrap.clientHeight);
   const vp = display._viewportLoc;
   display.viewportChangePos(Math.round((screenIndex - 1) * screenW) - vp.x, -vp.y);
 }
