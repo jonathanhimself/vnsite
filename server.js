@@ -6,12 +6,11 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { handleRdpConnection } from './rdp-proxy.js';
+import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 6080);
 const HOST = process.env.HOST || '0.0.0.0';
-const AUTH_USER = process.env.VNSITE_USER || '';
-const AUTH_PASS = process.env.VNSITE_PASSWORD || '';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -24,15 +23,174 @@ const MIME = {
   '.wasm': 'application/wasm',
 };
 
-function authorized(req) {
-  if (!AUTH_USER && !AUTH_PASS) return true;
-  const header = req.headers.authorization || '';
-  if (!header.startsWith('Basic ')) return false;
-  const [user, ...rest] = Buffer.from(header.slice(6), 'base64').toString().split(':');
-  const pass = rest.join(':');
-  const a = Buffer.from(`${user}:${pass}`);
-  const b = Buffer.from(`${AUTH_USER}:${AUTH_PASS}`);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+const SESSION_COOKIE = 'vnsite_session';
+const SESSION_MS = 30 * 24 * 3600 * 1000;
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+function currentUser(req) {
+  const token = parseCookies(req)[SESSION_COOKIE];
+  if (!token) return null;
+  return q.sessionUser(tokenHash(token)) || null;
+}
+function sessionCookie(req, token, maxAgeSec) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`;
+}
+function json(res, code, obj, extraHeaders = {}) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
+  res.end(JSON.stringify(obj));
+}
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 65536) req.destroy(); });
+    req.on('end', () => { try { resolve(body ? JSON.parse(body) : {}); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
+const cleanStr = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+function validEntryInput(b) {
+  const name = cleanStr(b.name, 120);
+  const protocol = b.protocol === 'rdp' ? 'rdp' : b.protocol === 'vnc' ? 'vnc' : null;
+  const host = cleanStr(b.host, 253);
+  const port = Number(b.port);
+  if (!name || !protocol || !/^[A-Za-z0-9._-]+$/.test(host)) return null;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { name, protocol, host, port, username: cleanStr(b.username, 120),
+           favorite: b.favorite ? 1 : 0 };
+}
+
+async function handleApi(req, res, url) {
+  const user = currentUser(req);
+  const route = `${req.method} ${url.pathname}`;
+  // Mutaciones: exigir cabecera propia (anti-CSRF junto a SameSite=Lax).
+  if (req.method !== 'GET' && req.headers['x-requested-with'] !== 'vnsite') {
+    return json(res, 403, { error: 'Falta cabecera de petición' });
+  }
+  try {
+    if (route === 'POST /api/login') {
+      const b = await readJson(req);
+      const row = q.userByName(cleanStr(b.username, 120));
+      if (!row || !verifyPassword(String(b.password || ''), row.password_hash)) {
+        return json(res, 401, { error: 'Usuario o contraseña incorrectos' });
+      }
+      const token = crypto.randomBytes(32).toString('base64url');
+      q.createSession(tokenHash(token), row.id, Date.now() + SESSION_MS);
+      return json(res, 200, { user: { id: row.id, username: row.username, role: row.role } },
+        { 'Set-Cookie': sessionCookie(req, token, SESSION_MS / 1000) });
+    }
+    if (!user) return json(res, 401, { error: 'No autenticado' });
+    if (route === 'POST /api/logout') {
+      const token = parseCookies(req)[SESSION_COOKIE];
+      if (token) q.deleteSession(tokenHash(token));
+      return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+    }
+    if (route === 'GET /api/me') return json(res, 200, { user });
+    if (route === 'POST /api/me/password') {
+      const b = await readJson(req);
+      const row = q.userFullById(user.id);
+      if (!verifyPassword(String(b.current || ''), row.password_hash)) {
+        return json(res, 401, { error: 'La contraseña actual no es correcta' });
+      }
+      if (String(b.next || '').length < 8) return json(res, 400, { error: 'La nueva contraseña debe tener al menos 8 caracteres' });
+      q.setUserPassword(user.id, hashPassword(String(b.next)));
+      return json(res, 200, { ok: true });
+    }
+    if (route === 'GET /api/entries') {
+      return json(res, 200, { entries: q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite, hasPassword: !!e.has_password })) });
+    }
+    if (route === 'POST /api/entries') {
+      const b = await readJson(req);
+      const e = validEntryInput(b);
+      if (!e) return json(res, 400, { error: 'Datos de la entrada no válidos' });
+      const info = q.createEntry({ ...e, user_id: user.id,
+        password_enc: b.password ? encryptSecret(String(b.password)) : null });
+      return json(res, 201, { id: Number(info.lastInsertRowid) });
+    }
+    const entryMatch = url.pathname.match(/^\/api\/entries\/(\d+)(\/connect)?$/);
+    if (entryMatch) {
+      const id = Number(entryMatch[1]);
+      const existing = q.entryById(id, user.id);
+      if (!existing) return json(res, 404, { error: 'Entrada no encontrada' });
+      if (req.method === 'POST' && entryMatch[2]) {
+        q.touchEntry(id, user.id);
+        // La contraseña descifrada solo se entrega a su dueño autenticado,
+        // en el momento de conectar (el cliente VNC/RDP corre en el navegador).
+        return json(res, 200, { entry: { id, name: existing.name, protocol: existing.protocol,
+          host: existing.host, port: existing.port, username: existing.username,
+          password: decryptSecret(existing.password_enc) } });
+      }
+      if (req.method === 'PUT') {
+        const b = await readJson(req);
+        const e = validEntryInput(b);
+        if (!e) return json(res, 400, { error: 'Datos de la entrada no válidos' });
+        let password_enc = existing.password_enc;
+        if (b.password) password_enc = encryptSecret(String(b.password));
+        else if (b.clearPassword) password_enc = null;
+        q.updateEntry({ ...e, id, user_id: user.id, password_enc });
+        return json(res, 200, { ok: true });
+      }
+      if (req.method === 'DELETE') { q.deleteEntry(id, user.id); return json(res, 200, { ok: true }); }
+    }
+    if (url.pathname.startsWith('/api/admin/')) {
+      if (user.role !== 'admin') return json(res, 403, { error: 'Solo administradores' });
+      if (route === 'GET /api/admin/users') return json(res, 200, { users: q.listUsers() });
+      if (route === 'POST /api/admin/users') {
+        const b = await readJson(req);
+        const username = cleanStr(b.username, 120);
+        const role = b.role === 'admin' ? 'admin' : 'user';
+        if (!username || String(b.password || '').length < 8) {
+          return json(res, 400, { error: 'Usuario y contraseña de al menos 8 caracteres' });
+        }
+        if (q.userByName(username)) return json(res, 409, { error: 'Ese usuario ya existe' });
+        const info = q.createUser(username, hashPassword(String(b.password)), role);
+        return json(res, 201, { id: Number(info.lastInsertRowid) });
+      }
+      const userMatch = url.pathname.match(/^\/api\/admin\/users\/(\d+)$/);
+      if (userMatch) {
+        const id = Number(userMatch[1]);
+        const target = q.userById(id);
+        if (!target) return json(res, 404, { error: 'Usuario no encontrado' });
+        if (req.method === 'PUT') {
+          const b = await readJson(req);
+          const username = cleanStr(b.username, 120) || target.username;
+          const role = b.role === 'admin' ? 'admin' : 'user';
+          if (target.role === 'admin' && role !== 'admin' && q.adminCount() <= 1) {
+            return json(res, 400, { error: 'Debe quedar al menos un administrador' });
+          }
+          const clash = q.userByName(username);
+          if (clash && clash.id !== id) return json(res, 409, { error: 'Ese usuario ya existe' });
+          q.updateUser(id, username, role);
+          if (b.password) {
+            if (String(b.password).length < 8) return json(res, 400, { error: 'Contraseña de al menos 8 caracteres' });
+            q.setUserPassword(id, hashPassword(String(b.password)));
+            if (id !== user.id) q.deleteUserSessions(id);
+          }
+          return json(res, 200, { ok: true });
+        }
+        if (req.method === 'DELETE') {
+          if (id === user.id) return json(res, 400, { error: 'No puedes borrar tu propia cuenta' });
+          if (target.role === 'admin' && q.adminCount() <= 1) {
+            return json(res, 400, { error: 'Debe quedar al menos un administrador' });
+          }
+          q.deleteUser(id);
+          return json(res, 200, { ok: true });
+        }
+      }
+    }
+    return json(res, 404, { error: 'Ruta no encontrada' });
+  } catch (err) {
+    console.log('[vnsite] API error:', err.message);
+    return json(res, 500, { error: 'Error interno' });
+  }
 }
 
 function sendFile(res, filePath) {
@@ -49,12 +207,13 @@ function sendFile(res, filePath) {
 }
 
 const server = http.createServer((req, res) => {
-  if (!authorized(req)) {
-    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="vnsite"' });
-    res.end('Authentication required');
-    return;
-  }
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname.startsWith('/api/')) { handleApi(req, res, url); return; }
+  // La página y sus assets se sirven sin sesión (la pantalla de login vive
+  // en la propia página); los datos y los puentes WS exigen sesión.
+  if ((url.pathname.startsWith('/novnc/') || url.pathname.startsWith('/ironrdp/')) && !currentUser(req)) {
+    res.writeHead(401); res.end('Authentication required'); return;
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, app: 'vnsite' }));
@@ -87,14 +246,15 @@ const server = http.createServer((req, res) => {
 
 // WebSocket <-> TCP bridge. Browsers cannot open raw TCP sockets, so the
 // RFB protocol runs in the browser (noVNC) and this server only relays
-// bytes between the WebSocket and the VNC server's TCP port. Passwords
-// are handled by the RFB handshake in the browser and never stored here.
+// bytes between the WebSocket and the VNC server's TCP port. Saved PC
+// passwords live encrypted in SQLite (see db.js) and are only handed to
+// their authenticated owner at connect time.
 const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname !== '/websockify' && url.pathname !== '/rdp') { socket.destroy(); return; }
-  if (!authorized(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+  if (!currentUser(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
 
   if (url.pathname === '/rdp') {
     wss.handleUpgrade(req, socket, head, (ws) => handleRdpConnection(ws));
@@ -131,7 +291,5 @@ server.on('upgrade', (req, socket, head) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[vnsite] listening on http://${HOST}:${PORT}`);
-  if (!AUTH_USER && !AUTH_PASS) {
-    console.log('[vnsite] WARNING: no VNSITE_USER/VNSITE_PASSWORD set; anyone who can reach this page can connect to VNC servers reachable from here.');
-  }
+  console.log('[vnsite] login de usuarios activo; libreta privada por usuario.');
 });

@@ -1,4 +1,5 @@
-import RFB from '/novnc/core/rfb.js';
+let RFB = null; // se carga tras el login: /novnc/ exige sesión
+async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
 
 const $ = (id) => document.getElementById(id);
 const form = $('connect-form');
@@ -232,25 +233,34 @@ function askCredentials(types, session) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  const host = $('host').value.trim();
-  const port = $('port').value.trim() || (protocol === 'rdp' ? '3389' : '5900');
-  if (!host) return;
+  startConnection({
+    protocol,
+    host: $('host').value.trim(),
+    port: $('port').value.trim() || (protocol === 'rdp' ? '3389' : '5900'),
+    username: $('username').value,
+    password: $('password').value,
+    name: '',
+  });
+});
 
+async function startConnection({ protocol: connProtocol, host, port, username, password, name }) {
+  port = String(port);
+  if (!host) return;
   // Si ya hay una sesión con ese destino, simplemente pasamos a ella.
   for (const session of sessions.values()) {
-    if (session.protocol === protocol && session.host === host && session.port === port) {
+    if (session.protocol === connProtocol && session.host === host && session.port === port) {
       activateSession(session.id);
       return;
     }
   }
-  if (protocol === 'rdp') { connectRdp(host, port); return; }
+  if (connProtocol === 'rdp') { connectRdp(host, port, username, password, name); return; }
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = `${proto}//${location.host}/websockify?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`;
 
   const credentials = {};
-  if ($('username').value) credentials.username = $('username').value;
-  if ($('password').value) credentials.password = $('password').value;
+  if (username) credentials.username = username;
+  if (password) credentials.password = password;
 
   const el = document.createElement('div');
   el.className = 'screen';
@@ -261,8 +271,10 @@ form.addEventListener('submit', (event) => {
     host,
     port,
     protocol: 'vnc',
-    label: `VNC ${host}:${port}`,
-    username: $('username').value,
+    label: name ? `${name} · VNC ${host}:${port}` : `VNC ${host}:${port}`,
+    name: name || '',
+    username,
+    password: password || '',
     desktopName: '',
     el,
     rfb: null,
@@ -277,7 +289,8 @@ form.addEventListener('submit', (event) => {
   };
   sessions.set(session.id, session);
 
-  const rfb = new RFB(el, url, { credentials, shared: true });
+  const RFBClass = await loadRFB();
+  const rfb = new RFBClass(el, url, { credentials, shared: true });
   session.rfb = rfb;
   rfb.scaleViewport = true;
   rfb.resizeSession = false;
@@ -315,6 +328,7 @@ form.addEventListener('submit', (event) => {
       return;
     }
     if (entered.username) session.username = entered.username;
+    if (entered.password) session.password = entered.password;
     rfb.sendCredentials(entered);
   });
 
@@ -331,7 +345,7 @@ form.addEventListener('submit', (event) => {
   });
 
   activateSession(session.id);
-});
+}
 
 $('disconnect-btn').addEventListener('click', () => {
   if (activeId !== null) closeSession(activeId);
@@ -453,7 +467,7 @@ function attachRdpInput(session) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
-async function connectRdp(host, port) {
+async function connectRdp(host, port, username = '', password = '', name = '') {
   const el = document.createElement('div');
   el.className = 'screen';
   const canvas = document.createElement('canvas');
@@ -468,8 +482,9 @@ async function connectRdp(host, port) {
 
   const session = {
     id: nextId++, protocol: 'rdp', host, port,
-    label: `RDP ${host}:${port}`,
-    username: $('username').value, desktopName: '', el, canvas,
+    label: name ? `${name} · RDP ${host}:${port}` : `RDP ${host}:${port}`,
+    name: name || '',
+    username, password, desktopName: '', el, canvas,
     rfb: null, rdp: null, connected: false, closing: false,
     screenIndex: 0, screenCount: 1,
     viewOnly: $('view-only').checked, quality: Number($('quality').value),
@@ -482,8 +497,8 @@ async function connectRdp(host, port) {
     const mod = await loadIronRdp();
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const builder = new mod.SessionBuilder();
-    builder.username($('username').value || '');
-    builder.password($('password').value || '');
+    builder.username(username || '');
+    builder.password(password || '');
     builder.destination(`${host}:${port}`);
     builder.proxyAddress(`${proto}//${location.host}/rdp`);
     builder.authToken('none');
@@ -523,3 +538,252 @@ async function connectRdp(host, port) {
     updateUI();
   }
 }
+
+// ---------- Usuarios y libreta de direcciones ----------
+let currentUser = null;
+let entries = [];
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'vnsite' },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  return data;
+}
+
+async function initAuth() {
+  try {
+    const { user } = await api('/api/me');
+    onLoggedIn(user);
+  } catch {
+    $('login-overlay').hidden = false;
+    $('login-username').focus();
+  }
+}
+function onLoggedIn(user) {
+  currentUser = user;
+  $('login-overlay').hidden = true;
+  $('user-chip').textContent = user.username + (user.role === 'admin' ? ' (admin)' : '');
+  $('admin-btn').hidden = user.role !== 'admin';
+  loadEntries();
+}
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('login-error').textContent = '';
+  try {
+    const { user } = await api('/api/login', { method: 'POST', body: {
+      username: $('login-username').value.trim(), password: $('login-password').value } });
+    $('login-password').value = '';
+    onLoggedIn(user);
+  } catch (err) { $('login-error').textContent = err.message; }
+});
+$('logout-btn').addEventListener('click', async () => {
+  await api('/api/logout', { method: 'POST' }).catch(() => {});
+  location.reload();
+});
+$('sidebar-toggle').addEventListener('click', () => {
+  $('address-book').classList.toggle('collapsed');
+  window.dispatchEvent(new Event('resize'));
+});
+
+async function loadEntries() {
+  try {
+    const data = await api('/api/entries');
+    entries = data.entries;
+    renderEntries();
+  } catch (err) { setStatus(`Libreta: ${err.message}`, 'error'); }
+}
+
+function renderEntries() {
+  const filter = $('ab-search').value.trim().toLowerCase();
+  const list = $('ab-list');
+  list.innerHTML = '';
+  const shown = entries.filter((e) => !filter
+    || e.name.toLowerCase().includes(filter) || e.host.toLowerCase().includes(filter));
+  $('ab-empty').hidden = entries.length !== 0;
+  for (const entry of shown) {
+    const card = document.createElement('div');
+    card.className = 'ab-card';
+    const top = document.createElement('div'); top.className = 'ab-card-top';
+    const name = document.createElement('span'); name.className = 'ab-name';
+    name.textContent = entry.name; name.title = entry.name;
+    const star = document.createElement('button'); star.type = 'button';
+    star.className = 'ab-star' + (entry.favorite ? ' fav' : '');
+    star.textContent = entry.favorite ? '★' : '☆';
+    star.title = entry.favorite ? 'Quitar de favoritos' : 'Marcar favorito';
+    star.addEventListener('click', async () => {
+      await api(`/api/entries/${entry.id}`, { method: 'PUT',
+        body: { ...entry, favorite: !entry.favorite } }).catch((err) => setStatus(err.message, 'error'));
+      loadEntries();
+    });
+    const menuBtn = document.createElement('button'); menuBtn.type = 'button';
+    menuBtn.className = 'ab-menu-btn'; menuBtn.textContent = '···';
+    menuBtn.title = 'Editar o borrar';
+    top.append(name, star, menuBtn);
+    const sub = document.createElement('div'); sub.className = 'ab-sub';
+    const pill = document.createElement('span');
+    pill.className = `proto-pill ${entry.protocol}`;
+    pill.textContent = entry.protocol.toUpperCase();
+    const addr = document.createElement('span');
+    addr.textContent = `${entry.host}:${entry.port}` + (entry.hasPassword ? ' · 🔒' : '');
+    sub.append(pill, addr);
+    const connect = document.createElement('button'); connect.type = 'button';
+    connect.className = 'ab-connect'; connect.textContent = 'Conectar';
+    connect.addEventListener('click', () => connectEntry(entry));
+    const menu = document.createElement('div'); menu.className = 'ab-menu'; menu.hidden = true;
+    const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Editar';
+    edit.addEventListener('click', () => openEntryDialog(entry));
+    const del = document.createElement('button'); del.type = 'button';
+    del.className = 'danger'; del.textContent = 'Borrar';
+    del.addEventListener('click', async () => {
+      if (!confirm(`¿Borrar «${entry.name}» de tu libreta?`)) return;
+      await api(`/api/entries/${entry.id}`, { method: 'DELETE' })
+        .catch((err) => setStatus(err.message, 'error'));
+      loadEntries();
+    });
+    menu.append(edit, del);
+    menuBtn.addEventListener('click', () => { menu.hidden = !menu.hidden; });
+    card.append(top, sub, connect, menu);
+    list.appendChild(card);
+  }
+}
+$('ab-search').addEventListener('input', renderEntries);
+
+async function connectEntry(entry) {
+  try {
+    const { entry: full } = await api(`/api/entries/${entry.id}/connect`, { method: 'POST' });
+    setProtocol(full.protocol);
+    $('host').value = full.host;
+    $('port').value = full.port;
+    $('username').value = full.username || '';
+    $('password').value = full.password || '';
+    startConnection({ protocol: full.protocol, host: full.host, port: full.port,
+      username: full.username || '', password: full.password || '', name: full.name });
+    loadEntries(); // refresca orden por último uso
+  } catch (err) { setStatus(err.message, 'error'); }
+}
+
+// Diálogo de entrada (nueva / editar / guardar conexión actual)
+let editingId = null;
+function openEntryDialog(entry = null, prefill = null) {
+  editingId = entry ? entry.id : null;
+  $('entry-title').textContent = entry ? `Editar: ${entry.name}` : 'Nuevo PC';
+  const src = entry || prefill || {};
+  $('entry-name').value = src.name || '';
+  $('entry-protocol').value = src.protocol || protocol;
+  $('entry-host').value = src.host || '';
+  $('entry-port').value = src.port || ($('entry-protocol').value === 'rdp' ? 3389 : 5900);
+  $('entry-username').value = src.username || '';
+  $('entry-password').value = (!entry && prefill && prefill.password) ? prefill.password : '';
+  $('entry-password').placeholder = entry && entry.hasPassword
+    ? '•••••• (guardada; escribe para cambiarla)' : '(opcional)';
+  $('entry-clear-row').hidden = !(entry && entry.hasPassword);
+  $('entry-clear-password').checked = false;
+  $('entry-favorite').checked = !!(entry && entry.favorite);
+  $('entry-error').textContent = '';
+  $('entry-dialog').showModal();
+  $('entry-name').focus();
+}
+$('entry-protocol').addEventListener('change', (e) => {
+  const portEl = $('entry-port');
+  if (portEl.value === '5900' || portEl.value === '3389' || !portEl.value) {
+    portEl.value = e.target.value === 'rdp' ? 3389 : 5900;
+  }
+});
+$('ab-new').addEventListener('click', () => openEntryDialog());
+$('entry-cancel').addEventListener('click', () => $('entry-dialog').close());
+$('entry-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = {
+    name: $('entry-name').value.trim(),
+    protocol: $('entry-protocol').value,
+    host: $('entry-host').value.trim(),
+    port: Number($('entry-port').value),
+    username: $('entry-username').value.trim(),
+    favorite: $('entry-favorite').checked,
+  };
+  if ($('entry-password').value) body.password = $('entry-password').value;
+  if ($('entry-clear-password').checked) body.clearPassword = true;
+  try {
+    if (editingId) await api(`/api/entries/${editingId}`, { method: 'PUT', body });
+    else await api('/api/entries', { method: 'POST', body });
+    $('entry-dialog').close();
+    loadEntries();
+  } catch (err) { $('entry-error').textContent = err.message; }
+});
+$('save-conn-btn').addEventListener('click', () => {
+  const session = active();
+  if (session) {
+    openEntryDialog(null, { name: session.name || '', protocol: session.protocol,
+      host: session.host, port: session.port, username: session.username || '',
+      password: session.password || '' });
+  } else {
+    openEntryDialog(null, { protocol, host: $('host').value.trim(),
+      port: $('port').value, username: $('username').value, password: $('password').value });
+  }
+});
+
+// ---------- Admin: gestión de usuarios ----------
+async function loadAdminUsers() {
+  const { users } = await api('/api/admin/users');
+  const list = $('admin-list');
+  list.innerHTML = '';
+  for (const u of users) {
+    const row = document.createElement('div'); row.className = 'admin-row';
+    const name = document.createElement('input'); name.type = 'text'; name.value = u.username;
+    name.title = 'Nombre de usuario';
+    const role = document.createElement('select');
+    for (const r of ['user', 'admin']) {
+      const opt = document.createElement('option'); opt.value = r;
+      opt.textContent = r === 'admin' ? 'Admin' : 'Usuario';
+      opt.selected = u.role === r; role.appendChild(opt);
+    }
+    const pass = document.createElement('input'); pass.type = 'password';
+    pass.placeholder = 'Nueva contraseña'; pass.autocomplete = 'new-password';
+    const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Guardar';
+    save.addEventListener('click', async () => {
+      $('admin-error').textContent = '';
+      try {
+        await api(`/api/admin/users/${u.id}`, { method: 'PUT', body: {
+          username: name.value.trim(), role: role.value,
+          password: pass.value || undefined } });
+        pass.value = '';
+        setStatus(`Usuario ${name.value.trim()} actualizado`, 'ok');
+        loadAdminUsers();
+      } catch (err) { $('admin-error').textContent = err.message; }
+    });
+    const del = document.createElement('button'); del.type = 'button';
+    del.className = 'danger'; del.textContent = 'Borrar';
+    del.disabled = currentUser && u.id === currentUser.id;
+    del.addEventListener('click', async () => {
+      if (!confirm(`¿Borrar la cuenta «${u.username}» y su libreta?`)) return;
+      try { await api(`/api/admin/users/${u.id}`, { method: 'DELETE' }); loadAdminUsers(); }
+      catch (err) { $('admin-error').textContent = err.message; }
+    });
+    row.append(name, role, pass, save, del);
+    list.appendChild(row);
+  }
+}
+$('admin-btn').addEventListener('click', async () => {
+  $('admin-error').textContent = '';
+  $('admin-dialog').showModal();
+  try { await loadAdminUsers(); } catch (err) { $('admin-error').textContent = err.message; }
+});
+$('admin-close').addEventListener('click', () => $('admin-dialog').close());
+$('admin-create').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('admin-error').textContent = '';
+  try {
+    await api('/api/admin/users', { method: 'POST', body: {
+      username: $('admin-new-username').value.trim(),
+      password: $('admin-new-password').value,
+      role: $('admin-new-role').value } });
+    $('admin-new-username').value = ''; $('admin-new-password').value = '';
+    loadAdminUsers();
+  } catch (err) { $('admin-error').textContent = err.message; }
+});
+
+initAuth();

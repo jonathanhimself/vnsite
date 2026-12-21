@@ -9,8 +9,8 @@ piden en la propia página durante el handshake.
 Un navegador no puede abrir sockets TCP en bruto, así que la app tiene dos piezas:
 
 - **Navegador**: [noVNC](https://novnc.com/) ejecuta el protocolo RFB completo
-  en JavaScript, incluida la autenticación. La contraseña nunca se guarda en
-  el servidor.
+  en JavaScript, incluida la autenticación. Las contraseñas de la libreta
+  se guardan cifradas en el servidor (ver abajo).
 - **Servidor** (`server.js`, Node): sirve la página y hace de puente
   WebSocket ↔ TCP hacia el servidor VNC que indiques. Solo retransmite bytes.
 

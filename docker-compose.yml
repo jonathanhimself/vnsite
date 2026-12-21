@@ -6,8 +6,13 @@ services:
     ports:
       - "6080:6080"
     environment:
-      # Optional but strongly recommended: protect the page itself.
-      # Anyone who can open vnsite can try to connect to VNC servers
-      # reachable from this machine.
-      VNSITE_USER: ${VNSITE_USER:-}
-      VNSITE_PASSWORD: ${VNSITE_PASSWORD:-}
+      # Primer administrador (solo se usa si aún no hay usuarios en la BD).
+      VNSITE_ADMIN_USER: ${VNSITE_ADMIN_USER:-admin}
+      VNSITE_ADMIN_PASSWORD: ${VNSITE_ADMIN_PASSWORD:-}
+      # Opcional: clave AES-256 en base64 para cifrar las contraseñas de
+      # la libreta. Si no se define, se genera y se guarda en el volumen.
+      VNSITE_ENCRYPTION_KEY: ${VNSITE_ENCRYPTION_KEY:-}
+    volumes:
+      - vnsite-data:/data
+volumes:
+  vnsite-data:
