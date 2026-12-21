@@ -24,6 +24,20 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
 #disconnect-btn { background: #8b2e2e; }
 #disconnect-btn:disabled { background: #33415c; }
 .tools { display: flex; gap: 10px; align-items: center; }
+.screen-switcher {
+  display: flex; gap: 3px; padding: 3px; background: #0d1219;
+  border: 1px solid #3a4c6b; border-radius: 9px;
+}
+.screen-switcher[hidden] { display: none; }
+.screen-switcher button {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 38px; height: 32px; padding: 0 8px; border-radius: 6px;
+  background: transparent; color: #b9c6da; font-size: 14px; font-weight: 700;
+  transition: background .15s, color .15s;
+}
+.screen-switcher button:hover { background: #26344d; color: #eef2f8; }
+.screen-switcher button.active { background: #1f6feb; color: #fff; }
+.screen-switcher button svg { display: block; }
 .tools button { background: #26344d; font-weight: 500; }
 .check { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: #eef2f8; }
 #status { margin-left: auto; font-size: 14px; color: #b9c6da; padding-bottom: 6px; }

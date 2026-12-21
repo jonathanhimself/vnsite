@@ -19,13 +19,37 @@ function detectScreens() {
   return Math.max(1, Math.min(n, 4));
 }
 
+const ALL_SCREENS_ICON = '<svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="2" width="9" height="9" rx="1.5"/><rect x="12" y="2" width="9" height="9" rx="1.5"/><path d="M5.5 11v2.5M16.5 11v2.5M3 15h5M14 15h5" stroke-linecap="round"/></svg>';
+
+function renderScreenSwitcher() {
+  const bar = $('screen-switcher');
+  bar.innerHTML = '';
+  if (!rfb || screenCount < 2) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const makeBtn = (index, content, title) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = content;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.setAttribute('aria-pressed', String(screenIndex === index));
+    if (screenIndex === index) b.classList.add('active');
+    b.addEventListener('click', () => {
+      screenIndex = index;
+      applyScreen();
+      if (rfb) rfb.focus();
+    });
+    bar.appendChild(b);
+  };
+  makeBtn(0, ALL_SCREENS_ICON, 'Todas las pantallas');
+  for (let i = 1; i <= screenCount; i++) makeBtn(i, String(i), `Pantalla ${i}`);
+}
+
 function applyScreen() {
-  const btn = $('screen-btn');
-  if (!rfb) { btn.textContent = 'Pantalla: todas'; return; }
+  if (!rfb) { renderScreenSwitcher(); return; }
   screenCount = detectScreens();
   if (screenIndex > screenCount) screenIndex = 0;
-  btn.disabled = screenCount < 2;
-  btn.textContent = screenIndex === 0 ? 'Pantalla: todas' : `Pantalla: ${screenIndex}/${screenCount}`;
+  renderScreenSwitcher();
   if (screenIndex === 0) {
     rfb.clipViewport = false;
     rfb.scaleViewport = true;
@@ -56,7 +80,7 @@ function setConnectedUI(connected) {
   $('disconnect-btn').disabled = !connected;
   $('cad-btn').disabled = !connected;
   $('fullscreen-btn').disabled = !connected;
-  if (!connected) { screenIndex = 0; $('screen-btn').disabled = true; $('screen-btn').textContent = 'Pantalla: todas'; }
+  if (!connected) { screenIndex = 0; screenCount = 1; renderScreenSwitcher(); }
   placeholder.style.display = connected ? 'none' : 'block';
 }
 
@@ -146,13 +170,6 @@ form.addEventListener('submit', (event) => {
 });
 
 $('disconnect-btn').addEventListener('click', () => { if (rfb) rfb.disconnect(); });
-$('screen-btn').addEventListener('click', () => {
-  if (!rfb) return;
-  screenCount = detectScreens();
-  screenIndex = (screenIndex + 1) % (screenCount + 1);
-  applyScreen();
-  rfb.focus();
-});
 window.addEventListener('resize', () => {
   if (!rfb || screenIndex === 0) return;
   // noVNC reajusta su viewport en un requestAnimationFrame tras el resize;
