@@ -15,6 +15,21 @@ let activeId = null;
 let nextId = 1;
 
 const active = () => sessions.get(activeId) || null;
+let protocol = 'vnc';
+function setProtocol(p) {
+  protocol = p;
+  for (const name of ['vnc', 'rdp']) {
+    const b = $(`proto-${name}`);
+    b.classList.toggle('active', name === p);
+    b.setAttribute('aria-pressed', String(name === p));
+  }
+  const portEl = $('port');
+  if (portEl.value === '5900' || portEl.value === '3389' || !portEl.value) {
+    portEl.value = p === 'rdp' ? '3389' : '5900';
+  }
+}
+$('proto-vnc').addEventListener('click', () => setProtocol('vnc'));
+$('proto-rdp').addEventListener('click', () => setProtocol('rdp'));
 
 // Calidad de imagen (JPEG del encoding Tight) y nivel de compresión:
 // menor calidad = menos ancho de banda y conexión más ágil en redes lentas.
@@ -26,6 +41,7 @@ const QUALITY_PRESETS = {
   0: { quality: 0, compression: 9 },
 };
 function applyQuality(session) {
+  if (!session.rfb) return;
   const preset = QUALITY_PRESETS[session.quality] || QUALITY_PRESETS[6];
   session.rfb.qualityLevel = preset.quality;
   session.rfb.compressionLevel = preset.compression;
@@ -51,7 +67,7 @@ function renderScreenSwitcher() {
   const bar = $('screen-switcher');
   const session = active();
   bar.innerHTML = '';
-  if (!session || !session.connected || session.screenCount < 2) { bar.hidden = true; return; }
+  if (!session || session.protocol !== 'vnc' || !session.connected || session.screenCount < 2) { bar.hidden = true; return; }
   bar.hidden = false;
   const makeBtn = (index, content, title) => {
     const b = document.createElement('button');
@@ -73,7 +89,7 @@ function renderScreenSwitcher() {
 }
 
 function applyScreen(session) {
-  if (!session || !session.rfb) return;
+  if (!session || session.protocol !== 'vnc' || !session.rfb) return;
   session.screenCount = detectScreens(session);
   if (session.screenIndex > session.screenCount) session.screenIndex = 0;
   if (session.id === activeId) renderScreenSwitcher();
@@ -148,7 +164,7 @@ function updateUI() {
     document.title = `vnsite — ${session.desktopName || session.label}`;
   } else {
     setStatus('Sin conexión');
-    document.title = 'vnsite — Cliente VNC web';
+    document.title = 'vnsite — Cliente VNC/RDP web';
   }
   renderTabs();
   renderScreenSwitcher();
@@ -165,14 +181,16 @@ function activateSession(id) {
   // estaba oculta; reaplicamos la pantalla elegida.
   if (session.connected) applyScreen(session);
   updateUI();
-  if (session.connected) session.rfb.focus();
+  if (session.connected && session.rfb) session.rfb.focus();
+  if (session.connected && session.canvas) session.canvas.focus();
 }
 
 function closeSession(id) {
   const session = sessions.get(id);
   if (!session) return;
   session.closing = true;
-  try { session.rfb.disconnect(); } catch { /* ya estaba cerrada */ }
+  try { if (session.rfb) session.rfb.disconnect(); } catch { /* ya estaba cerrada */ }
+  try { if (session.rdp) session.rdp.shutdown(); } catch { /* ya estaba cerrada */ }
   session.el.remove();
   sessions.delete(id);
   if (activeId === id) {
@@ -215,16 +233,17 @@ function askCredentials(types, session) {
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   const host = $('host').value.trim();
-  const port = $('port').value.trim() || '5900';
+  const port = $('port').value.trim() || (protocol === 'rdp' ? '3389' : '5900');
   if (!host) return;
 
   // Si ya hay una sesión con ese destino, simplemente pasamos a ella.
   for (const session of sessions.values()) {
-    if (session.host === host && session.port === port) {
+    if (session.protocol === protocol && session.host === host && session.port === port) {
       activateSession(session.id);
       return;
     }
   }
+  if (protocol === 'rdp') { connectRdp(host, port); return; }
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = `${proto}//${location.host}/websockify?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`;
@@ -241,7 +260,8 @@ form.addEventListener('submit', (event) => {
     id: nextId++,
     host,
     port,
-    label: `${host}:${port}`,
+    protocol: 'vnc',
+    label: `VNC ${host}:${port}`,
     username: $('username').value,
     desktopName: '',
     el,
@@ -320,11 +340,12 @@ $('view-only').addEventListener('change', (e) => {
   const session = active();
   if (!session) return;
   session.viewOnly = e.target.checked;
-  session.rfb.viewOnly = session.viewOnly;
+  if (session.rfb) session.rfb.viewOnly = session.viewOnly;
 });
 $('cad-btn').addEventListener('click', () => {
   const session = active();
-  if (session && session.connected) session.rfb.sendCtrlAltDel();
+  if (session && session.connected && session.rfb) session.rfb.sendCtrlAltDel();
+  else if (session && session.connected && session.rdp) sendCtrlAltDelRdp(session);
 });
 $('fullscreen-btn').addEventListener('click', () => {
   const el = $('screen-wrap');
@@ -333,7 +354,7 @@ $('fullscreen-btn').addEventListener('click', () => {
 });
 window.addEventListener('resize', () => {
   const session = active();
-  if (!session || !session.connected || session.screenIndex === 0) return;
+  if (!session || session.protocol !== 'vnc' || !session.connected || session.screenIndex === 0) return;
   // noVNC reajusta su viewport en un requestAnimationFrame tras el resize;
   // reaplicamos la vista de una pantalla justo después de ese reajuste.
   requestAnimationFrame(() => requestAnimationFrame(() => applyScreen(session)));
@@ -346,3 +367,159 @@ $('quality').addEventListener('change', (e) => {
   session.quality = Number(e.target.value);
   applyQuality(session);
 });
+
+// ---------- RDP (IronRDP WASM) ----------
+let ironrdp = null;
+async function loadIronRdp() {
+  if (!ironrdp) {
+    ironrdp = await import('/ironrdp/rdp_client.js');
+    await ironrdp.default();
+    if (ironrdp.setup) ironrdp.setup('info');
+  }
+  return ironrdp;
+}
+
+// Scancodes PS/2 set 1 por KeyboardEvent.code (teclado físico).
+const SCANCODES = {
+  Escape:0x01,Digit1:0x02,Digit2:0x03,Digit3:0x04,Digit4:0x05,Digit5:0x06,Digit6:0x07,Digit7:0x08,Digit8:0x09,Digit9:0x0A,Digit0:0x0B,Minus:0x0C,Equal:0x0D,Backspace:0x0E,Tab:0x0F,
+  KeyQ:0x10,KeyW:0x11,KeyE:0x12,KeyR:0x13,KeyT:0x14,KeyY:0x15,KeyU:0x16,KeyI:0x17,KeyO:0x18,KeyP:0x19,BracketLeft:0x1A,BracketRight:0x1B,Enter:0x1C,ControlLeft:0x1D,
+  KeyA:0x1E,KeyS:0x1F,KeyD:0x20,KeyF:0x21,KeyG:0x22,KeyH:0x23,KeyJ:0x24,KeyK:0x25,KeyL:0x26,Semicolon:0x27,Quote:0x28,Backquote:0x29,ShiftLeft:0x2A,Backslash:0x2B,
+  KeyZ:0x2C,KeyX:0x2D,KeyC:0x2E,KeyV:0x2F,KeyB:0x30,KeyN:0x31,KeyM:0x32,Comma:0x33,Period:0x34,Slash:0x35,ShiftRight:0x36,NumpadMultiply:0x37,AltLeft:0x38,Space:0x39,CapsLock:0x3A,
+  F1:0x3B,F2:0x3C,F3:0x3D,F4:0x3E,F5:0x3F,F6:0x40,F7:0x41,F8:0x42,F9:0x43,F10:0x44,NumLock:0x45,ScrollLock:0x46,
+  Numpad7:0x47,Numpad8:0x48,Numpad9:0x49,NumpadSubtract:0x4A,Numpad4:0x4B,Numpad5:0x4C,Numpad6:0x4D,NumpadAdd:0x4E,Numpad1:0x4F,Numpad2:0x50,Numpad3:0x51,Numpad0:0x52,NumpadDecimal:0x53,
+  F11:0x57,F12:0x58,NumpadEnter:0xE01C,ControlRight:0xE01D,NumpadDivide:0xE035,PrintScreen:0xE037,AltRight:0xE038,Home:0xE047,ArrowUp:0xE048,PageUp:0xE049,ArrowLeft:0xE04B,
+  ArrowRight:0xE04D,End:0xE04F,ArrowDown:0xE050,PageDown:0xE051,Insert:0xE052,Delete:0xE053,MetaLeft:0xE05B,MetaRight:0xE05C,ContextMenu:0xE05D,
+};
+
+function rdpInput(session, makeEvent) {
+  if (!session.rdp || session.viewOnly) return;
+  try {
+    const tx = new ironrdp.InputTransaction();
+    tx.addEvent(makeEvent(ironrdp.DeviceEvent));
+    session.rdp.applyInputs(tx);
+  } catch { /* sesión cerrándose */ }
+}
+
+function sendCtrlAltDelRdp(session) {
+  const seq = [[0x1D, true], [0x38, true], [0xE053, true], [0xE053, false], [0x38, false], [0x1D, false]];
+  for (const [code, down] of seq) {
+    rdpInput(session, (DE) => down ? DE.keyPressed(code) : DE.keyReleased(code));
+  }
+}
+
+function attachRdpInput(session) {
+  const canvas = session.canvas;
+  canvas.tabIndex = 0;
+  canvas.addEventListener('keydown', (e) => {
+    const code = SCANCODES[e.code];
+    if (code === undefined) return;
+    e.preventDefault();
+    rdpInput(session, (DE) => DE.keyPressed(code));
+  });
+  canvas.addEventListener('keyup', (e) => {
+    const code = SCANCODES[e.code];
+    if (code === undefined) return;
+    e.preventDefault();
+    rdpInput(session, (DE) => DE.keyReleased(code));
+  });
+  const pos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    // object-fit: contain puede dejar bandas; corregimos por el aspecto real.
+    const scale = Math.min(r.width / canvas.width, r.height / canvas.height);
+    const ox = (r.width - canvas.width * scale) / 2;
+    const oy = (r.height - canvas.height * scale) / 2;
+    return {
+      x: Math.max(0, Math.min(canvas.width - 1, Math.round((e.clientX - r.left - ox) / scale))),
+      y: Math.max(0, Math.min(canvas.height - 1, Math.round((e.clientY - r.top - oy) / scale))),
+    };
+  };
+  canvas.addEventListener('mousemove', (e) => {
+    const { x, y } = pos(e);
+    rdpInput(session, (DE) => DE.mouseMove(x, y));
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    e.preventDefault(); canvas.focus();
+    rdpInput(session, (DE) => DE.mouseButtonPressed(e.button));
+  });
+  canvas.addEventListener('mouseup', (e) => {
+    e.preventDefault();
+    rdpInput(session, (DE) => DE.mouseButtonReleased(e.button));
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (e.deltaY) rdpInput(session, (DE) => DE.wheelRotations(true, e.deltaY > 0 ? -1 : 1, 1));
+    if (e.deltaX) rdpInput(session, (DE) => DE.wheelRotations(false, e.deltaX > 0 ? -1 : 1, 1));
+  }, { passive: false });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+async function connectRdp(host, port) {
+  const el = document.createElement('div');
+  el.className = 'screen';
+  const canvas = document.createElement('canvas');
+  canvas.className = 'rdp-canvas';
+  el.appendChild(canvas);
+  screensEl.appendChild(el);
+
+  const wrap = $('screen-wrap');
+  const width = Math.max(800, Math.min(1920, wrap.clientWidth || 1280));
+  const height = Math.max(600, Math.min(1200, wrap.clientHeight || 720));
+  canvas.width = width; canvas.height = height;
+
+  const session = {
+    id: nextId++, protocol: 'rdp', host, port,
+    label: `RDP ${host}:${port}`,
+    username: $('username').value, desktopName: '', el, canvas,
+    rfb: null, rdp: null, connected: false, closing: false,
+    screenIndex: 0, screenCount: 1,
+    viewOnly: $('view-only').checked, quality: Number($('quality').value),
+    statusText: `Conectando por RDP a ${host}:${port}…`, statusKind: '',
+  };
+  sessions.set(session.id, session);
+  activateSession(session.id);
+
+  try {
+    const mod = await loadIronRdp();
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const builder = new mod.SessionBuilder();
+    builder.username($('username').value || '');
+    builder.password($('password').value || '');
+    builder.destination(`${host}:${port}`);
+    builder.proxyAddress(`${proto}//${location.host}/rdp`);
+    builder.authToken('none');
+    builder.desktopSize(new mod.DesktopSize(width, height));
+    builder.renderCanvas(canvas);
+    builder.extension(new mod.Extension('enable_credssp', true));
+    builder.setCursorStyleCallbackContext(canvas);
+    builder.setCursorStyleCallback((style) => { canvas.style.cursor = style || 'default'; });
+    const rdp = await builder.connect();
+    if (session.closing) { try { rdp.shutdown(); } catch {} return; }
+    session.rdp = rdp;
+    const ds = rdp.desktopSize();
+    canvas.width = ds.width; canvas.height = ds.height;
+    session.connected = true;
+    session.statusText = `Conectado por RDP a ${host}:${port} (${ds.width}×${ds.height})`;
+    session.statusKind = 'ok';
+    attachRdpInput(session);
+    updateUI();
+    if (session.id === activeId) canvas.focus();
+    rdp.run().then((info) => {
+      if (session.closing) return;
+      session.connected = false;
+      session.statusText = `Sesión RDP terminada en ${session.label}${info && info.reason ? `: ${info.reason()}` : ''}`;
+      session.statusKind = '';
+      updateUI();
+    }).catch((err) => {
+      if (session.closing) return;
+      session.connected = false;
+      session.statusText = `Error RDP en ${session.label}: ${err && err.message ? err.message : err}`;
+      session.statusKind = 'error';
+      updateUI();
+    });
+  } catch (err) {
+    session.connected = false;
+    session.statusText = `No se pudo conectar por RDP a ${host}:${port}: ${err && err.message ? err.message : err} (revisa IP, puerto, usuario y contraseña)`;
+    session.statusKind = 'error';
+    updateUI();
+  }
+}

@@ -24,19 +24,21 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
 #disconnect-btn { background: #8b2e2e; }
 #disconnect-btn:disabled { background: #33415c; }
 .tools { display: flex; gap: 10px; align-items: center; }
-.screen-switcher {
+.proto-switch, .screen-switcher {
   display: flex; gap: 3px; padding: 3px; background: #0d1219;
   border: 1px solid #3a4c6b; border-radius: 9px;
 }
 .screen-switcher[hidden] { display: none; }
-.screen-switcher button {
+.proto-switch { align-self: end; margin-bottom: 1px; }
+.proto-switch button { min-width: 54px; height: 38px; }
+.proto-switch button, .screen-switcher button {
   display: flex; align-items: center; justify-content: center;
   min-width: 38px; height: 32px; padding: 0 8px; border-radius: 6px;
   background: transparent; color: #b9c6da; font-size: 14px; font-weight: 700;
   transition: background .15s, color .15s;
 }
-.screen-switcher button:hover { background: #26344d; color: #eef2f8; }
-.screen-switcher button.active { background: #1f6feb; color: #fff; }
+.proto-switch button:hover, .screen-switcher button:hover { background: #26344d; color: #eef2f8; }
+.proto-switch button.active, .screen-switcher button.active { background: #1f6feb; color: #fff; }
 .screen-switcher button svg { display: block; }
 .tools button { background: #26344d; font-weight: 500; }
 .check { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: #eef2f8; }
@@ -79,49 +81,7 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
   font-size: 18px; line-height: 1;
 }
 .tab-add:hover { background: #1f6feb; color: #fff; }
-#workspace { flex: 1; display: flex; min-height: 0; }
 #screen-wrap { flex: 1; position: relative; overflow: hidden; background: #000; min-width: 0; }
-#files-panel {
-  width: 320px; flex: none; display: flex; flex-direction: column;
-  background: #141c29; border-left: 1px solid #2b3a52;
-}
-#files-panel[hidden] { display: none; }
-.files-head {
-  display: flex; align-items: center; gap: 6px;
-  padding: 10px 12px; border-bottom: 1px solid #2b3a52;
-}
-.files-title { font-weight: 700; font-size: 15px; margin-right: auto; }
-.files-head button {
-  width: 28px; height: 28px; padding: 0; border-radius: 6px;
-  background: #26344d; font-size: 15px; line-height: 1;
-}
-.files-path {
-  padding: 8px 12px; font-size: 12.5px; color: #93a5c0;
-  border-bottom: 1px solid #22304a; word-break: break-all;
-}
-.files-path button {
-  background: none; color: #7fd4ff; padding: 0; font-size: 12.5px; font-weight: 600;
-}
-.files-list { flex: 1; overflow-y: auto; padding: 6px; }
-.file-row {
-  display: flex; align-items: center; gap: 9px; width: 100%;
-  padding: 7px 9px; border-radius: 7px; background: none;
-  color: #eef2f8; font-size: 13.5px; font-weight: 500; text-align: left;
-}
-.file-row:hover { background: #1f2a3f; }
-.file-row .file-icon { flex: none; width: 18px; text-align: center; }
-.file-row .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-row .file-size { color: #93a5c0; font-size: 12px; flex: none; }
-.files-empty { padding: 16px 12px; color: #93a5c0; font-size: 13.5px; line-height: 1.5; }
-.files-foot {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px; border-top: 1px solid #2b3a52;
-}
-.files-upload {
-  background: #1f6feb; color: #fff; border-radius: 6px; cursor: pointer;
-  padding: 8px 14px; font-size: 14px; font-weight: 600; flex: none;
-}
-.files-status { font-size: 12.5px; color: #93a5c0; }
 #screens, .screen { position: absolute; inset: 0; }
 #placeholder {
   position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -139,3 +99,5 @@ dialog h2 { margin: 0 0 8px; font-size: 20px; }
 dialog label { margin-top: 12px; }
 dialog input { width: 100%; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+.screen canvas.rdp-canvas { width: 100%; height: 100%; object-fit: contain; background: #000; outline: none; display: block; }
