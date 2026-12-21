@@ -43,8 +43,39 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
 #status { margin-left: auto; font-size: 14px; color: #b9c6da; padding-bottom: 6px; }
 #status.ok { color: #8fe393; }
 #status.error { color: #ff9c9c; }
+#session-tabs {
+  display: flex; align-items: end; gap: 4px; padding: 6px 12px 0;
+  background: #10151d; overflow-x: auto; scrollbar-width: thin;
+}
+#session-tabs[hidden] { display: none; }
+.session-tab {
+  display: flex; align-items: center; gap: 8px; max-width: 260px;
+  padding: 7px 8px 7px 12px; border: 1px solid #2b3a52; border-bottom: 0;
+  border-radius: 9px 9px 0 0; background: #141c29; color: #93a5c0;
+  font-size: 13.5px; cursor: pointer; user-select: none; white-space: nowrap;
+  transition: background .15s, color .15s;
+}
+.session-tab:hover { background: #1a2436; color: #c4d2e6; }
+.session-tab.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.session-tab .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.session-tab .dot.on { background: #3fb950; }
+.session-tab .dot.off { background: #f85149; }
+.session-tab.active .dot.on { background: #7ee787; }
+.session-tab .tab-name { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.session-tab .tab-close {
+  flex: none; width: 20px; height: 20px; padding: 0; border-radius: 5px;
+  background: transparent; color: inherit; font-size: 15px; line-height: 1;
+  opacity: .65;
+}
+.session-tab .tab-close:hover { opacity: 1; background: rgba(255,255,255,.16); }
+.tab-add {
+  flex: none; width: 30px; height: 30px; padding: 0; margin-bottom: 2px;
+  border-radius: 8px; background: #26344d; color: #c4d2e6;
+  font-size: 18px; line-height: 1;
+}
+.tab-add:hover { background: #1f6feb; color: #fff; }
 #screen-wrap { flex: 1; position: relative; overflow: hidden; background: #000; }
-#screen { position: absolute; inset: 0; }
+#screens, .screen { position: absolute; inset: 0; }
 #placeholder {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; text-align: center;
