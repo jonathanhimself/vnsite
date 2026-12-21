@@ -17,20 +17,44 @@ let nextId = 1;
 
 const active = () => sessions.get(activeId) || null;
 let protocol = 'vnc';
+let pendingKey = { key: '', passphrase: '' };
+const DEFAULT_PORTS = { vnc: '5900', rdp: '3389', ssh: '22' };
 function setProtocol(p) {
   protocol = p;
-  for (const name of ['vnc', 'rdp']) {
+  for (const name of ['vnc', 'rdp', 'ssh']) {
     const b = $(`proto-${name}`);
     b.classList.toggle('active', name === p);
     b.setAttribute('aria-pressed', String(name === p));
   }
   const portEl = $('port');
-  if (portEl.value === '5900' || portEl.value === '3389' || !portEl.value) {
-    portEl.value = p === 'rdp' ? '3389' : '5900';
+  if (Object.values(DEFAULT_PORTS).includes(portEl.value) || !portEl.value) {
+    portEl.value = DEFAULT_PORTS[p];
   }
+  $('key-btn').hidden = p !== 'ssh';
 }
 $('proto-vnc').addEventListener('click', () => setProtocol('vnc'));
 $('proto-rdp').addEventListener('click', () => setProtocol('rdp'));
+$('proto-ssh').addEventListener('click', () => setProtocol('ssh'));
+$('key-btn').addEventListener('click', () => {
+  $('key-text').value = pendingKey.key;
+  $('key-passphrase').value = pendingKey.passphrase;
+  $('key-dialog').showModal();
+  $('key-text').focus();
+});
+$('key-cancel').addEventListener('click', () => $('key-dialog').close());
+$('key-clear').addEventListener('click', () => {
+  pendingKey = { key: '', passphrase: '' };
+  $('key-btn').classList.remove('has-key');
+  $('key-btn').textContent = '🔑 Clave';
+  $('key-dialog').close();
+});
+$('key-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  pendingKey = { key: $('key-text').value.trim(), passphrase: $('key-passphrase').value };
+  $('key-btn').classList.toggle('has-key', !!pendingKey.key);
+  $('key-btn').textContent = pendingKey.key ? '🔑 Clave ✓' : '🔑 Clave';
+  $('key-dialog').close();
+});
 
 // Calidad de imagen (JPEG del encoding Tight) y nivel de compresión:
 // menor calidad = menos ancho de banda y conexión más ágil en redes lentas.
@@ -50,6 +74,7 @@ function applyQuality(session) {
 
 function setStatus(text, kind = '') {
   statusEl.textContent = text;
+  statusEl.title = text;
   statusEl.className = kind;
 }
 
@@ -165,7 +190,7 @@ function updateUI() {
     document.title = `vnsite — ${session.desktopName || session.label}`;
   } else {
     setStatus('Sin conexión');
-    document.title = 'vnsite — Cliente VNC/RDP web';
+    document.title = 'vnsite — Cliente VNC/RDP/SSH web';
   }
   renderTabs();
   renderScreenSwitcher();
@@ -184,6 +209,9 @@ function activateSession(id) {
   updateUI();
   if (session.connected && session.rfb) session.rfb.focus();
   if (session.connected && session.canvas) session.canvas.focus();
+  if (session.protocol === 'ssh' && session.fitAddon) {
+    requestAnimationFrame(() => { try { session.fitAddon.fit(); } catch {} session.term.focus(); });
+  }
 }
 
 function closeSession(id) {
@@ -192,6 +220,8 @@ function closeSession(id) {
   session.closing = true;
   try { if (session.rfb) session.rfb.disconnect(); } catch { /* ya estaba cerrada */ }
   try { if (session.rdp) session.rdp.shutdown(); } catch { /* ya estaba cerrada */ }
+  try { if (session.ws) session.ws.close(); } catch { /* ya estaba cerrada */ }
+  try { if (session.term) session.term.dispose(); } catch { /* ya estaba cerrada */ }
   session.el.remove();
   sessions.delete(id);
   if (activeId === id) {
@@ -236,14 +266,16 @@ form.addEventListener('submit', (event) => {
   startConnection({
     protocol,
     host: $('host').value.trim(),
-    port: $('port').value.trim() || (protocol === 'rdp' ? '3389' : '5900'),
+    port: $('port').value.trim() || DEFAULT_PORTS[protocol],
     username: $('username').value,
     password: $('password').value,
+    privateKey: pendingKey.key,
+    passphrase: pendingKey.passphrase,
     name: '',
   });
 });
 
-async function startConnection({ protocol: connProtocol, host, port, username, password, name }) {
+async function startConnection({ protocol: connProtocol, host, port, username, password, name, privateKey = '', passphrase = '', entryId = null }) {
   port = String(port);
   if (!host) return;
   // Si ya hay una sesión con ese destino, simplemente pasamos a ella.
@@ -254,6 +286,7 @@ async function startConnection({ protocol: connProtocol, host, port, username, p
     }
   }
   if (connProtocol === 'rdp') { connectRdp(host, port, username, password, name); return; }
+  if (connProtocol === 'ssh') { connectSsh(host, port, username, password, name, privateKey, passphrase, entryId); return; }
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = `${proto}//${location.host}/websockify?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}`;
@@ -628,7 +661,7 @@ function renderEntries() {
     pill.className = `proto-pill ${entry.protocol}`;
     pill.textContent = entry.protocol.toUpperCase();
     const addr = document.createElement('span');
-    addr.textContent = `${entry.host}:${entry.port}` + (entry.hasPassword ? ' · 🔒' : '');
+    addr.textContent = `${entry.host}:${entry.port}` + (entry.hasKey ? ' · 🔑' : entry.hasPassword ? ' · 🔒' : '');
     sub.append(pill, addr);
     const connect = document.createElement('button'); connect.type = 'button';
     connect.className = 'ab-connect'; connect.textContent = 'Conectar';
@@ -661,7 +694,8 @@ async function connectEntry(entry) {
     $('username').value = full.username || '';
     $('password').value = full.password || '';
     startConnection({ protocol: full.protocol, host: full.host, port: full.port,
-      username: full.username || '', password: full.password || '', name: full.name });
+      username: full.username || '', password: full.password || '', name: full.name,
+      entryId: full.protocol === 'ssh' ? full.id : null });
     loadEntries(); // refresca orden por último uso
   } catch (err) { setStatus(err.message, 'error'); }
 }
@@ -675,13 +709,20 @@ function openEntryDialog(entry = null, prefill = null) {
   $('entry-name').value = src.name || '';
   $('entry-protocol').value = src.protocol || protocol;
   $('entry-host').value = src.host || '';
-  $('entry-port').value = src.port || ($('entry-protocol').value === 'rdp' ? 3389 : 5900);
+  $('entry-port').value = src.port || DEFAULT_PORTS[$('entry-protocol').value];
   $('entry-username').value = src.username || '';
   $('entry-password').value = (!entry && prefill && prefill.password) ? prefill.password : '';
   $('entry-password').placeholder = entry && entry.hasPassword
     ? '•••••• (guardada; escribe para cambiarla)' : '(opcional)';
   $('entry-clear-row').hidden = !(entry && entry.hasPassword);
   $('entry-clear-password').checked = false;
+  $('entry-key-block').hidden = $('entry-protocol').value !== 'ssh';
+  $('entry-ssh-key').value = (!entry && prefill && prefill.privateKey) ? prefill.privateKey : '';
+  $('entry-ssh-key').placeholder = entry && entry.hasKey
+    ? '(clave guardada; pega otra para cambiarla)' : '-----BEGIN OPENSSH PRIVATE KEY-----';
+  $('entry-ssh-passphrase').value = (!entry && prefill && prefill.passphrase) ? prefill.passphrase : '';
+  $('entry-clear-key-row').hidden = !(entry && entry.hasKey);
+  $('entry-clear-key').checked = false;
   $('entry-favorite').checked = !!(entry && entry.favorite);
   $('entry-error').textContent = '';
   $('entry-dialog').showModal();
@@ -689,9 +730,10 @@ function openEntryDialog(entry = null, prefill = null) {
 }
 $('entry-protocol').addEventListener('change', (e) => {
   const portEl = $('entry-port');
-  if (portEl.value === '5900' || portEl.value === '3389' || !portEl.value) {
-    portEl.value = e.target.value === 'rdp' ? 3389 : 5900;
+  if (Object.values(DEFAULT_PORTS).includes(portEl.value) || !portEl.value) {
+    portEl.value = DEFAULT_PORTS[e.target.value];
   }
+  $('entry-key-block').hidden = e.target.value !== 'ssh';
 });
 $('ab-new').addEventListener('click', () => openEntryDialog());
 $('entry-cancel').addEventListener('click', () => $('entry-dialog').close());
@@ -707,6 +749,11 @@ $('entry-form').addEventListener('submit', async (e) => {
   };
   if ($('entry-password').value) body.password = $('entry-password').value;
   if ($('entry-clear-password').checked) body.clearPassword = true;
+  if (body.protocol === 'ssh' && $('entry-ssh-key').value.trim()) {
+    body.sshKey = $('entry-ssh-key').value.trim();
+    body.sshPassphrase = $('entry-ssh-passphrase').value;
+  }
+  if ($('entry-clear-key').checked) body.clearKey = true;
   try {
     if (editingId) await api(`/api/entries/${editingId}`, { method: 'PUT', body });
     else await api('/api/entries', { method: 'POST', body });
@@ -719,10 +766,12 @@ $('save-conn-btn').addEventListener('click', () => {
   if (session) {
     openEntryDialog(null, { name: session.name || '', protocol: session.protocol,
       host: session.host, port: session.port, username: session.username || '',
-      password: session.password || '' });
+      password: session.password || '', privateKey: session.privateKey || '',
+      passphrase: session.passphrase || '' });
   } else {
     openEntryDialog(null, { protocol, host: $('host').value.trim(),
-      port: $('port').value, username: $('username').value, password: $('password').value });
+      port: $('port').value, username: $('username').value, password: $('password').value,
+      privateKey: pendingKey.key, passphrase: pendingKey.passphrase });
   }
 });
 
@@ -787,3 +836,305 @@ $('admin-create').addEventListener('submit', async (e) => {
 });
 
 initAuth();
+
+// ---------- SSH: terminal (xterm.js) + explorador SFTP ----------
+let xtermLib = null;
+async function loadXterm() {
+  if (!xtermLib) {
+    if (!document.querySelector('link[data-xterm]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet'; link.href = '/xterm/css/xterm.css'; link.dataset.xterm = '1';
+      document.head.appendChild(link);
+    }
+    const [termMod, fitMod] = await Promise.all([
+      import('/xterm/lib/xterm.mjs'),
+      import('/xterm-fit/lib/addon-fit.mjs'),
+    ]);
+    xtermLib = { Terminal: termMod.Terminal, FitAddon: fitMod.FitAddon };
+  }
+  return xtermLib;
+}
+
+const fmtSize = (n) => n < 1024 ? `${n} B`
+  : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB`
+  : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB`
+  : `${(n / 1024 ** 3).toFixed(2)} GB`;
+
+async function connectSsh(host, port, username = '', password = '', name = '', privateKey = '', passphrase = '', entryId = null) {
+  const el = document.createElement('div');
+  el.className = 'screen';
+  el.innerHTML = `
+    <div class="ssh-layout">
+      <div class="ssh-term"></div>
+      <aside class="file-explorer" aria-label="Explorador de archivos">
+        <div class="fe-head"><h3>Archivos</h3>
+          <button type="button" class="fe-mkdir" title="Nueva carpeta">+ Carpeta</button>
+          <button type="button" class="fe-upload" title="Subir un archivo a esta carpeta">⬆ Subir</button>
+          <input type="file" class="fe-file" hidden>
+        </div>
+        <div class="fe-path">
+          <button type="button" class="fe-up" title="Carpeta superior">⬆</button>
+          <span class="fe-crumbs"></span>
+        </div>
+        <label class="fe-follow" title="Si está marcado, el explorador sigue la carpeta en la que estés en la terminal (cd)">
+          <input type="checkbox" class="fe-follow-check" checked> Follow terminal
+        </label>
+        <div class="fe-list"></div>
+        <div class="fe-status"></div>
+      </aside>
+    </div>`;
+  screensEl.appendChild(el);
+
+  const session = {
+    id: nextId++, protocol: 'ssh', host, port,
+    label: name ? `${name} · SSH ${host}:${port}` : `SSH ${host}:${port}`,
+    name: name || '', username, password, privateKey, passphrase,
+    desktopName: '', el, rfb: null, rdp: null, ws: null, term: null, fitAddon: null,
+    connected: false, closing: false, screenIndex: 0, screenCount: 1,
+    viewOnly: false, quality: Number($('quality').value),
+    statusText: `Conectando por SSH a ${host}:${port}…`, statusKind: '',
+    cwd: '/', opSeq: 1, downloads: new Map(),
+    followTerminal: true, termCwd: null, lastListId: 0, pendingList: null,
+  };
+  sessions.set(session.id, session);
+  activateSession(session.id);
+
+  const fe = {
+    list: el.querySelector('.fe-list'),
+    crumbs: el.querySelector('.fe-crumbs'),
+    status: el.querySelector('.fe-status'),
+  };
+  const feStatus = (text, isError = false) => {
+    fe.status.textContent = text;
+    fe.status.className = 'fe-status' + (isError ? ' error' : '');
+  };
+  const sendWs = (obj) => { if (session.ws && session.ws.readyState === WebSocket.OPEN) session.ws.send(JSON.stringify(obj)); };
+  const listDir = (dir, { follow = false } = {}) => {
+    const id = session.opSeq++;
+    session.lastListId = id;
+    session.pendingList = { id, prevCwd: session.cwd, follow };
+    session.cwd = dir;
+    fe.crumbs.textContent = dir;
+    fe.crumbs.title = dir;
+    feStatus('Cargando…');
+    sendWs({ t: 'list', id, path: dir });
+  };
+  // Follow terminal: la shell anuncia su carpeta con OSC 7 en cada prompt
+  // (hook que inyecta el servidor al conectar). Solo reaccionamos si el
+  // checkbox está marcado; al marcarlo, saltamos a la carpeta actual.
+  const followCheck = el.querySelector('.fe-follow-check');
+  followCheck.addEventListener('change', () => {
+    session.followTerminal = followCheck.checked;
+    if (session.followTerminal && session.termCwd && session.termCwd !== session.cwd) {
+      listDir(session.termCwd, { follow: true });
+    }
+  });
+  const onTermCwd = (dir) => {
+    if (!dir || dir === session.termCwd) { session.termCwd = dir || session.termCwd; return; }
+    session.termCwd = dir;
+    if (session.followTerminal && dir !== session.cwd) listDir(dir, { follow: true });
+  };
+  const joinPath = (dir, name) => (dir.endsWith('/') ? dir : dir + '/') + name;
+
+  function renderFiles(entries) {
+    fe.list.innerHTML = '';
+    feStatus(`${entries.length} elementos`);
+    for (const entry of entries) {
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'fe-row';
+      row.title = entry.name;
+      const icon = document.createElement('span'); icon.className = 'fe-icon';
+      icon.textContent = entry.isDir ? '📁' : entry.isLink ? '🔗' : '📄';
+      const nm = document.createElement('span'); nm.className = 'fe-name'; nm.textContent = entry.name;
+      const size = document.createElement('span'); size.className = 'fe-size';
+      size.textContent = entry.isDir ? '' : fmtSize(entry.size);
+      row.append(icon, nm, size);
+      if (entry.isDir) {
+        row.addEventListener('click', () => listDir(joinPath(session.cwd, entry.name)));
+      } else {
+        const dl = document.createElement('span'); dl.className = 'fe-dl'; dl.textContent = '⬇';
+        dl.title = 'Descargar';
+        row.appendChild(dl);
+        row.addEventListener('click', () => {
+          const id = session.opSeq++;
+          session.downloads.set(id, { name: entry.name, chunks: [], size: entry.size, got: 0 });
+          feStatus(`Descargando ${entry.name}…`);
+          sendWs({ t: 'download', id, path: joinPath(session.cwd, entry.name) });
+        });
+      }
+      fe.list.appendChild(row);
+    }
+  }
+
+  el.querySelector('.fe-up').addEventListener('click', () => {
+    if (session.cwd === '/') return;
+    listDir(session.cwd.replace(/\/[^/]+\/?$/, '') || '/');
+  });
+  el.querySelector('.fe-mkdir').addEventListener('click', () => {
+    const name = prompt('Nombre de la nueva carpeta:');
+    if (!name) return;
+    sendWs({ t: 'mkdir', id: session.opSeq++, path: joinPath(session.cwd, name.trim()) });
+  });
+  const fileInput = el.querySelector('.fe-file');
+  el.querySelector('.fe-upload').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    if (file.size > 64 * 1024 * 1024) { feStatus('Archivo demasiado grande (máx. 64 MB)', true); return; }
+    const id = session.opSeq++;
+    feStatus(`Subiendo ${file.name}…`);
+    sendWs({ t: 'upload-start', id, path: joinPath(session.cwd, file.name), size: file.size });
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const CHUNK = 192 * 1024;
+    for (let off = 0; off < buf.length; off += CHUNK) {
+      let bin = '';
+      const slice = buf.subarray(off, off + CHUNK);
+      for (let i = 0; i < slice.length; i += 8192) bin += String.fromCharCode(...slice.subarray(i, i + 8192));
+      sendWs({ t: 'upload-chunk', id, d: btoa(bin) });
+    }
+    sendWs({ t: 'upload-end', id });
+  });
+
+  try {
+    const { Terminal, FitAddon } = await loadXterm();
+    const term = new Terminal({
+      cursorBlink: true, fontSize: 14,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      theme: { background: '#000000', foreground: '#eef2f8' },
+    });
+    const fitAddon = new FitAddon();
+    term.loadAddon(fitAddon);
+    // OSC 7: file://host/ruta que anuncia la shell en cada prompt.
+    term.parser.registerOscHandler(7, (data) => {
+      const m = /^file:\/\/[^/]*(\/.*)$/.exec(data || '');
+      if (m) {
+        let dir = m[1];
+        try { dir = decodeURIComponent(dir); } catch { /* ruta tal cual */ }
+        onTermCwd(dir);
+      }
+      return true;
+    });
+    term.open(el.querySelector('.ssh-term'));
+    session.term = term; session.fitAddon = fitAddon;
+    // OSC 7: file://host/ruta que emite el hook de la shell en cada prompt.
+    term.parser.registerOscHandler(7, (data) => {
+      const m = /^file:\/\/[^/]*(\/.*)$/.exec(data);
+      if (m) {
+        let dir = m[1];
+        try { dir = decodeURIComponent(dir); } catch { /* ruta sin codificar */ }
+        onTermCwd(dir);
+      }
+      return true;
+    });
+    requestAnimationFrame(() => { try { fitAddon.fit(); } catch {} });
+
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${location.host}/ssh`);
+    session.ws = ws;
+    ws.addEventListener('open', () => {
+      sendWs({ t: 'connect', host, port: Number(port), username, password,
+        privateKey, passphrase, entryId, cols: term.cols, rows: term.rows });
+    });
+    term.onData((d) => sendWs({ t: 'input', d }));
+    term.onResize(({ cols, rows }) => sendWs({ t: 'resize', cols, rows }));
+    new ResizeObserver(() => { if (session.id === activeId) { try { fitAddon.fit(); } catch {} } })
+      .observe(el.querySelector('.ssh-term'));
+
+    ws.addEventListener('message', (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      switch (msg.t) {
+        case 'ready':
+          session.connected = true;
+          session.statusText = `Conectado por SSH a ${host}:${port}`;
+          session.statusKind = 'ok';
+          updateUI();
+          if (session.id === activeId) term.focus();
+          if (msg.hasSftp) listDir(msg.home || '/');
+          else feStatus('Este servidor no ofrece SFTP', true);
+          break;
+        case 'output': term.write(msg.d); break;
+        case 'error':
+          session.connected = false;
+          session.statusText = msg.message;
+          session.statusKind = 'error';
+          term.write(`\r\n\x1b[31m${msg.message}\x1b[0m\r\n`);
+          updateUI();
+          break;
+        case 'close':
+          if (!session.closing && session.connected) {
+            session.connected = false;
+            session.statusText = `Sesión SSH terminada en ${session.label}`;
+            session.statusKind = '';
+            updateUI();
+          }
+          break;
+        case 'list':
+          if (msg.id !== session.lastListId) break; // respuesta vieja
+          session.pendingList = null;
+          if (msg.path) {
+            session.cwd = msg.path;
+            fe.crumbs.textContent = msg.path;
+            fe.crumbs.title = msg.path;
+          }
+          renderFiles(msg.entries);
+          break;
+        case 'op-error': {
+          const pending = session.pendingList;
+          if (pending && msg.id === pending.id) {
+            session.pendingList = null;
+            if (pending.follow) {
+              // La carpeta de la terminal no se puede listar: nos quedamos
+              // donde estábamos, sin dar la lata con errores.
+              session.cwd = pending.prevCwd;
+              fe.crumbs.textContent = pending.prevCwd;
+              fe.crumbs.title = pending.prevCwd;
+              feStatus('');
+              break;
+            }
+          }
+          feStatus(msg.message, true);
+          break;
+        }
+        case 'mkdir-ok': listDir(session.cwd); break;
+        case 'upload-ok': feStatus('Archivo subido ✓'); listDir(session.cwd); break;
+        case 'download-start': break;
+        case 'download-chunk': {
+          const dl = session.downloads.get(msg.id);
+          if (dl) {
+            const bin = atob(msg.d);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            dl.chunks.push(bytes); dl.got += bytes.length;
+            feStatus(`Descargando ${dl.name}… ${fmtSize(dl.got)} / ${fmtSize(dl.size)}`);
+          }
+          break;
+        }
+        case 'download-end': {
+          const dl = session.downloads.get(msg.id);
+          if (dl) {
+            session.downloads.delete(msg.id);
+            const url = URL.createObjectURL(new Blob(dl.chunks));
+            const a = document.createElement('a');
+            a.href = url; a.download = dl.name; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            feStatus(`Descargado ${dl.name} ✓`);
+          }
+          break;
+        }
+      }
+    });
+    ws.addEventListener('close', () => {
+      if (!session.closing && session.connected) {
+        session.connected = false;
+        session.statusText = `Conexión SSH cerrada en ${session.label}`;
+        session.statusKind = '';
+        updateUI();
+      }
+    });
+  } catch (err) {
+    session.statusText = `No se pudo iniciar SSH: ${err.message}`;
+    session.statusKind = 'error';
+    updateUI();
+  }
+}

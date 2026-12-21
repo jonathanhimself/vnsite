@@ -2,7 +2,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js rdp-proxy.js db.js ./
+COPY server.js rdp-proxy.js ssh.js db.js ./
 COPY public ./public
 RUN chmod -R a+rX /app
 ENV PORT=6080

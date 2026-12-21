@@ -3,53 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vnsite — Cliente VNC/RDP web</title>
+<title>vnsite — Cliente VNC/RDP/SSH web</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1220">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="toolbar">
-  <button id="sidebar-toggle" type="button" title="Mostrar u ocultar la libreta" aria-label="Mostrar u ocultar la libreta">☰</button>
-  <span class="logo">vnsite</span>
+  <button id="sidebar-toggle" class="icon-btn" type="button" title="Mostrar u ocultar la libreta" aria-label="Mostrar u ocultar la libreta">☰</button>
+  <img class="logo-img" src="/vnsite-dark.svg" alt="vnsite">
   <form id="connect-form">
     <div class="proto-switch" role="group" aria-label="Protocolo">
       <button type="button" id="proto-vnc" class="active" aria-pressed="true">VNC</button>
       <button type="button" id="proto-rdp" aria-pressed="false">RDP</button>
+      <button type="button" id="proto-ssh" aria-pressed="false">SSH</button>
     </div>
-    <label>IP o host
-      <input id="host" type="text" placeholder="192.168.1.50" autocomplete="off" required>
+    <label class="field"><span class="sr-only">IP o host</span>
+      <input id="host" type="text" placeholder="IP o host" title="IP o host del equipo" aria-label="IP o host" autocomplete="off" required>
     </label>
-    <label>Puerto
-      <input id="port" type="number" value="5900" min="1" max="65535" required>
+    <label class="field"><span class="sr-only">Puerto</span>
+      <input id="port" type="number" value="5900" min="1" max="65535" title="Puerto (5900 VNC · 3389 RDP · 22 SSH)" aria-label="Puerto" required>
     </label>
-    <label>Usuario
-      <input id="username" type="text" placeholder="(si lo pide)" autocomplete="username">
+    <label class="field"><span class="sr-only">Usuario</span>
+      <input id="username" type="text" placeholder="Usuario" title="Usuario (si lo pide)" aria-label="Usuario" autocomplete="username">
     </label>
-    <label>Contraseña
-      <input id="password" type="password" placeholder="(si la pide)" autocomplete="current-password">
+    <label class="field"><span class="sr-only">Contraseña</span>
+      <input id="password" type="password" placeholder="Contraseña" title="Contraseña (si la pide)" aria-label="Contraseña" autocomplete="current-password">
     </label>
+    <button id="key-btn" type="button" hidden title="Clave SSH para la conexión">🔑 Clave</button>
     <button id="connect-btn" type="submit">Conectar</button>
-    <button id="disconnect-btn" type="button" disabled>Desconectar</button>
+    <button id="disconnect-btn" class="icon-btn" type="button" disabled title="Desconectar la sesión activa" aria-label="Desconectar">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg>
+    </button>
   </form>
+  <span class="toolbar-sep" aria-hidden="true"></span>
   <div class="tools">
-    <label class="check"><input id="view-only" type="checkbox"> Solo ver</label>
-    <label class="quality-label">Calidad
-      <select id="quality" title="Calidad de imagen: menor calidad = conexión más rápida en redes lentas">
+    <label class="check" title="Solo ver: no enviar teclado ni ratón"><input id="view-only" type="checkbox"> Solo ver</label>
+    <label class="quality-label"><span class="sr-only">Calidad</span>
+      <select id="quality" aria-label="Calidad de imagen" title="Calidad de imagen: menor calidad = conexión más rápida en redes lentas">
         <option value="9">Máxima</option>
         <option value="6" selected>Alta</option>
         <option value="4">Media</option>
         <option value="2">Baja</option>
-        <option value="0">Mínima (rápida)</option>
+        <option value="0">Mínima</option>
       </select>
     </label>
     <div id="screen-switcher" class="screen-switcher" role="group" aria-label="Pantallas" hidden></div>
-    <button id="cad-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr">Ctrl+Alt+Supr</button>
-    <button id="fullscreen-btn" type="button" disabled>Pantalla completa</button>
-    <button id="save-conn-btn" type="button" title="Guardar esta conexión en tu libreta">★ Guardar</button>
-    <button id="admin-btn" type="button" hidden>Usuarios</button>
+    <button id="cad-btn" class="icon-btn" type="button" disabled title="Enviar Ctrl+Alt+Supr" aria-label="Enviar Ctrl+Alt+Supr">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></svg>
+    </button>
+    <button id="fullscreen-btn" class="icon-btn" type="button" disabled title="Pantalla completa" aria-label="Pantalla completa">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+    <button id="save-conn-btn" class="icon-btn" type="button" title="Guardar esta conexión en tu libreta" aria-label="Guardar esta conexión en tu libreta">★</button>
+  </div>
+  <span id="status" role="status">Sin conexión</span>
+  <span class="toolbar-sep" aria-hidden="true"></span>
+  <div class="user-group">
+    <button id="admin-btn" type="button" hidden title="Gestionar usuarios">Usuarios</button>
     <span id="user-chip" title="Tu cuenta"></span>
     <button id="logout-btn" type="button">Salir</button>
   </div>
-  <span id="status" role="status">Sin conexión</span>
 </header>
 
 <div id="workspace">
@@ -68,11 +85,13 @@
 <main id="screen-wrap">
   <div id="screens"></div>
   <div id="placeholder">
-    <h1>Cliente VNC/RDP en el navegador</h1>
-    <p>Elige <strong>VNC</strong> o <strong>RDP</strong>, introduce la IP del equipo y pulsa <strong>Conectar</strong>.
-       El puerto habitual es el 5900 para VNC y el 3389 para RDP.</p>
-    <p>Para RDP introduce usuario y contraseña de Windows antes de conectar. Para VNC, si el servidor
-       pide credenciales, se te pedirán aquí mismo durante la conexión.</p>
+    <img class="logo-img placeholder-logo" src="/vnsite-dark.svg" alt="vnsite">
+    <h1>Cliente VNC/RDP/SSH en el navegador</h1>
+    <p>Elige <strong>VNC</strong>, <strong>RDP</strong> o <strong>SSH</strong>, introduce la IP del equipo y pulsa <strong>Conectar</strong>.
+       El puerto habitual es el 5900 para VNC, el 3389 para RDP y el 22 para SSH.</p>
+    <p>Para RDP introduce usuario y contraseña de Windows antes de conectar. Para SSH, usuario y
+       contraseña, o pega tu clave con el botón 🔑 Clave; tendrás terminal y explorador de archivos.
+       Para VNC, si el servidor pide credenciales, se te pedirán aquí mismo durante la conexión.</p>
   </div>
 </main>
 </div>
@@ -80,7 +99,7 @@
 
 <div id="login-overlay">
   <form id="login-form">
-    <span class="logo">vnsite</span>
+    <img class="logo-img login-logo" src="/vnsite-dark.svg" alt="vnsite">
     <p>Entra con tu cuenta para ver tu libreta de PCs.</p>
     <label>Usuario
       <input id="login-username" type="text" autocomplete="username" required>
@@ -103,6 +122,7 @@
       <select id="entry-protocol">
         <option value="vnc">VNC</option>
         <option value="rdp">RDP</option>
+        <option value="ssh">SSH</option>
       </select>
     </label>
     <label>IP o host
@@ -118,6 +138,15 @@
       <input id="entry-password" type="password" autocomplete="new-password" placeholder="(opcional)">
     </label>
     <label class="check" id="entry-clear-row" hidden><input id="entry-clear-password" type="checkbox"> Borrar la contraseña guardada</label>
+    <div id="entry-key-block" hidden>
+      <label>Clave privada SSH (se guarda cifrada)
+        <textarea id="entry-ssh-key" rows="5" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" autocomplete="off" spellcheck="false"></textarea>
+      </label>
+      <label>Passphrase de la clave (si tiene)
+        <input id="entry-ssh-passphrase" type="password" autocomplete="new-password" placeholder="(opcional)">
+      </label>
+      <label class="check" id="entry-clear-key-row" hidden><input id="entry-clear-key" type="checkbox"> Borrar la clave guardada</label>
+    </div>
     <label class="check"><input id="entry-favorite" type="checkbox"> Favorito</label>
     <p class="dialog-error" id="entry-error" role="alert"></p>
     <div class="dialog-buttons">
@@ -158,6 +187,24 @@
     <div class="dialog-buttons">
       <button value="cancel" formnovalidate>Cancelar</button>
       <button id="cred-submit" value="ok">Enviar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="key-dialog">
+  <form id="key-form">
+    <h2>Clave SSH</h2>
+    <p class="dialog-note">Pega tu clave privada para esta conexión. Solo viaja a tu servidor vnsite y, si guardas la conexión en la libreta, queda cifrada.</p>
+    <label>Clave privada
+      <textarea id="key-text" rows="8" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" autocomplete="off" spellcheck="false"></textarea>
+    </label>
+    <label>Passphrase (si la clave tiene)
+      <input id="key-passphrase" type="password" autocomplete="new-password" placeholder="(opcional)">
+    </label>
+    <div class="dialog-buttons">
+      <button type="button" id="key-clear">Quitar clave</button>
+      <button type="button" id="key-cancel">Cancelar</button>
+      <button type="submit">Usar esta clave</button>
     </div>
   </form>
 </dialog>

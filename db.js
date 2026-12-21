@@ -45,7 +45,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
-    protocol TEXT NOT NULL CHECK(protocol IN ('vnc','rdp')),
+    protocol TEXT NOT NULL CHECK(protocol IN ('vnc','rdp','ssh')),
     host TEXT NOT NULL,
     port INTEGER NOT NULL,
     username TEXT NOT NULL DEFAULT '',
@@ -56,6 +56,41 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+
+// Migración: bases creadas antes de SSH tienen CHECK sin 'ssh' y sin
+// columna de clave. Se recrea la tabla conservando las entradas.
+{
+  const cols = db.prepare("PRAGMA table_info(entries)").all().map((c) => c.name);
+  if (!cols.includes('ssh_key_enc')) {
+    db.exec('ALTER TABLE entries ADD COLUMN ssh_key_enc TEXT');
+  }
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").get().sql;
+  if (!sql.includes("'ssh'")) {
+    db.exec(`
+      PRAGMA foreign_keys=OFF;
+      CREATE TABLE entries_new(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        protocol TEXT NOT NULL CHECK(protocol IN ('vnc','rdp','ssh')),
+        host TEXT NOT NULL,
+        port INTEGER NOT NULL,
+        username TEXT NOT NULL DEFAULT '',
+        password_enc TEXT,
+        ssh_key_enc TEXT,
+        favorite INTEGER NOT NULL DEFAULT 0,
+        last_used_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO entries_new(id,user_id,name,protocol,host,port,username,password_enc,ssh_key_enc,favorite,last_used_at,created_at,updated_at)
+        SELECT id,user_id,name,protocol,host,port,username,password_enc,ssh_key_enc,favorite,last_used_at,created_at,updated_at FROM entries;
+      DROP TABLE entries;
+      ALTER TABLE entries_new RENAME TO entries;
+      PRAGMA foreign_keys=ON;
+    `);
+  }
+}
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -117,14 +152,15 @@ export const q = {
   deleteSession: (th) => db.prepare('DELETE FROM sessions WHERE token_hash=?').run(th),
   deleteUserSessions: (uid) => db.prepare('DELETE FROM sessions WHERE user_id=?').run(uid),
   listEntries: (uid) => db.prepare(`SELECT id,name,protocol,host,port,username,
-      (password_enc IS NOT NULL) AS has_password, favorite, last_used_at
+      (password_enc IS NOT NULL) AS has_password,
+      (ssh_key_enc IS NOT NULL) AS has_key, favorite, last_used_at
       FROM entries WHERE user_id=?
       ORDER BY favorite DESC, last_used_at IS NULL, last_used_at DESC, name COLLATE NOCASE`).all(uid),
   entryById: (id, uid) => db.prepare('SELECT * FROM entries WHERE id=? AND user_id=?').get(id, uid),
-  createEntry: (e) => db.prepare(`INSERT INTO entries(user_id,name,protocol,host,port,username,password_enc,favorite)
-      VALUES(?,?,?,?,?,?,?,?)`).run(e.user_id, e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.favorite),
-  updateEntry: (e) => db.prepare(`UPDATE entries SET name=?,protocol=?,host=?,port=?,username=?,password_enc=?,favorite=?,updated_at=datetime('now')
-      WHERE id=? AND user_id=?`).run(e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.favorite, e.id, e.user_id),
+  createEntry: (e) => db.prepare(`INSERT INTO entries(user_id,name,protocol,host,port,username,password_enc,ssh_key_enc,favorite)
+      VALUES(?,?,?,?,?,?,?,?,?)`).run(e.user_id, e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite),
+  updateEntry: (e) => db.prepare(`UPDATE entries SET name=?,protocol=?,host=?,port=?,username=?,password_enc=?,ssh_key_enc=?,favorite=?,updated_at=datetime('now')
+      WHERE id=? AND user_id=?`).run(e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite, e.id, e.user_id),
   deleteEntry: (id, uid) => db.prepare('DELETE FROM entries WHERE id=? AND user_id=?').run(id, uid),
   touchEntry: (id, uid) => db.prepare("UPDATE entries SET last_used_at=datetime('now') WHERE id=? AND user_id=?").run(id, uid),
 };

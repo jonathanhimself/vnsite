@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { handleRdpConnection } from './rdp-proxy.js';
+import { handleSshConnection } from './ssh.js';
 import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -15,12 +16,14 @@ const HOST = process.env.HOST || '0.0.0.0';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
 };
 
 const SESSION_COOKIE = 'vnsite_session';
@@ -51,7 +54,7 @@ function json(res, code, obj, extraHeaders = {}) {
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 65536) req.destroy(); });
+    req.on('data', (c) => { body += c; if (body.length > 262144) req.destroy(); });
     req.on('end', () => { try { resolve(body ? JSON.parse(body) : {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
@@ -59,13 +62,19 @@ function readJson(req) {
 const cleanStr = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 function validEntryInput(b) {
   const name = cleanStr(b.name, 120);
-  const protocol = b.protocol === 'rdp' ? 'rdp' : b.protocol === 'vnc' ? 'vnc' : null;
+  const protocol = ['vnc','rdp','ssh'].includes(b.protocol) ? b.protocol : null;
   const host = cleanStr(b.host, 253);
   const port = Number(b.port);
   if (!name || !protocol || !/^[A-Za-z0-9._-]+$/.test(host)) return null;
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   return { name, protocol, host, port, username: cleanStr(b.username, 120),
            favorite: b.favorite ? 1 : 0 };
+}
+
+function keyEncFrom(b, existing) {
+  if (b.sshKey) return encryptSecret(JSON.stringify({ key: String(b.sshKey), passphrase: String(b.sshPassphrase || '') }));
+  if (b.clearKey) return null;
+  return existing ? existing.ssh_key_enc : null;
 }
 
 async function handleApi(req, res, url) {
@@ -105,14 +114,15 @@ async function handleApi(req, res, url) {
       return json(res, 200, { ok: true });
     }
     if (route === 'GET /api/entries') {
-      return json(res, 200, { entries: q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite, hasPassword: !!e.has_password })) });
+      return json(res, 200, { entries: q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite, hasPassword: !!e.has_password, hasKey: !!e.has_key })) });
     }
     if (route === 'POST /api/entries') {
       const b = await readJson(req);
       const e = validEntryInput(b);
       if (!e) return json(res, 400, { error: 'Datos de la entrada no válidos' });
       const info = q.createEntry({ ...e, user_id: user.id,
-        password_enc: b.password ? encryptSecret(String(b.password)) : null });
+        password_enc: b.password ? encryptSecret(String(b.password)) : null,
+        ssh_key_enc: keyEncFrom(b, null) });
       return json(res, 201, { id: Number(info.lastInsertRowid) });
     }
     const entryMatch = url.pathname.match(/^\/api\/entries\/(\d+)(\/connect)?$/);
@@ -124,9 +134,13 @@ async function handleApi(req, res, url) {
         q.touchEntry(id, user.id);
         // La contraseña descifrada solo se entrega a su dueño autenticado,
         // en el momento de conectar (el cliente VNC/RDP corre en el navegador).
+        // SSH: los secretos no vuelven al navegador; el puente /ssh los
+        // lee cifrados de la libreta con el entryId.
+        const isSsh = existing.protocol === 'ssh';
         return json(res, 200, { entry: { id, name: existing.name, protocol: existing.protocol,
           host: existing.host, port: existing.port, username: existing.username,
-          password: decryptSecret(existing.password_enc) } });
+          hasPassword: !!existing.password_enc, hasKey: !!existing.ssh_key_enc,
+          password: isSsh ? '' : decryptSecret(existing.password_enc) } });
       }
       if (req.method === 'PUT') {
         const b = await readJson(req);
@@ -135,7 +149,7 @@ async function handleApi(req, res, url) {
         let password_enc = existing.password_enc;
         if (b.password) password_enc = encryptSecret(String(b.password));
         else if (b.clearPassword) password_enc = null;
-        q.updateEntry({ ...e, id, user_id: user.id, password_enc });
+        q.updateEntry({ ...e, id, user_id: user.id, password_enc, ssh_key_enc: keyEncFrom(b, existing) });
         return json(res, 200, { ok: true });
       }
       if (req.method === 'DELETE') { q.deleteEntry(id, user.id); return json(res, 200, { ok: true }); }
@@ -211,7 +225,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/api/')) { handleApi(req, res, url); return; }
   // La página y sus assets se sirven sin sesión (la pantalla de login vive
   // en la propia página); los datos y los puentes WS exigen sesión.
-  if ((url.pathname.startsWith('/novnc/') || url.pathname.startsWith('/ironrdp/')) && !currentUser(req)) {
+  if ((url.pathname.startsWith('/novnc/') || url.pathname.startsWith('/ironrdp/') || url.pathname.startsWith('/xterm')) && !currentUser(req)) {
     res.writeHead(401); res.end('Authentication required'); return;
   }
   if (url.pathname === '/health') {
@@ -239,6 +253,15 @@ const server = http.createServer((req, res) => {
     sendFile(res, filePath);
     return;
   }
+  if (url.pathname.startsWith('/xterm/') || url.pathname.startsWith('/xterm-fit/')) {
+    const isFit = url.pathname.startsWith('/xterm-fit/');
+    const rel = url.pathname.slice(isFit ? '/xterm-fit/'.length : '/xterm/'.length);
+    const base = path.join(__dirname, 'node_modules', '@xterm', isFit ? 'addon-fit' : 'xterm');
+    const filePath = path.normalize(path.join(base, rel));
+    if (!filePath.startsWith(base)) { res.writeHead(403); res.end(); return; }
+    sendFile(res, filePath);
+    return;
+  }
   const filePath = path.normalize(path.join(__dirname, 'public', url.pathname));
   if (!filePath.startsWith(path.join(__dirname, 'public'))) { res.writeHead(403); res.end(); return; }
   sendFile(res, filePath);
@@ -253,11 +276,16 @@ const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname !== '/websockify' && url.pathname !== '/rdp') { socket.destroy(); return; }
+  if (url.pathname !== '/websockify' && url.pathname !== '/rdp' && url.pathname !== '/ssh') { socket.destroy(); return; }
   if (!currentUser(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
 
   if (url.pathname === '/rdp') {
     wss.handleUpgrade(req, socket, head, (ws) => handleRdpConnection(ws));
+    return;
+  }
+  if (url.pathname === '/ssh') {
+    const user = currentUser(req);
+    wss.handleUpgrade(req, socket, head, (ws) => handleSshConnection(ws, user));
     return;
   }
   const host = (url.searchParams.get('host') || '').trim();
