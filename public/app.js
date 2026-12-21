@@ -74,6 +74,7 @@ function applyQuality(session) {
 
 function setStatus(text, kind = '') {
   statusEl.textContent = text;
+  statusEl.title = text;
   statusEl.className = kind;
 }
 
