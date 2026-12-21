@@ -1,4 +1,5 @@
-import RFB from '/novnc/core/rfb.js';
+let RFB = null; // se carga tras el login: /novnc/ exige sesión
+async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
 
 const $ = (id) => document.getElementById(id);
 const form = $('connect-form');
@@ -242,7 +243,7 @@ form.addEventListener('submit', (event) => {
   });
 });
 
-function startConnection({ protocol: connProtocol, host, port, username, password, name }) {
+async function startConnection({ protocol: connProtocol, host, port, username, password, name }) {
   port = String(port);
   if (!host) return;
   // Si ya hay una sesión con ese destino, simplemente pasamos a ella.
@@ -288,7 +289,8 @@ function startConnection({ protocol: connProtocol, host, port, username, passwor
   };
   sessions.set(session.id, session);
 
-  const rfb = new RFB(el, url, { credentials, shared: true });
+  const RFBClass = await loadRFB();
+  const rfb = new RFBClass(el, url, { credentials, shared: true });
   session.rfb = rfb;
   rfb.scaleViewport = true;
   rfb.resizeSession = false;
