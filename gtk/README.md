@@ -35,7 +35,7 @@ Cambios en código compartido (mínimos): modo `VNSITE_SINGLE_USER` en
 
 ```sh
 # Construir el paquete (en el repo, con npm y dpkg-deb):
-gtk/build-deb.sh
+sh gtk/build-deb.sh
 # Instalar:
 sudo apt install ./vnsite-gtk_0.1.0_amd64.deb
 # Abrir desde el menú de aplicaciones (vnsite) o:
