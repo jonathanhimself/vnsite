@@ -18,10 +18,11 @@ export function rdpAuthMode(username, password) {
 
 const NLA_PATTERNS = [
   /requires enhanced rdp security with credssp/i,
-  /hybrid_required/i,
-  /negotiation failure.*credssp/i,
+  /hybrid[_ ]?required/i,
+  /negotiation failure/i,
   /credssp.*required/i,
   /nla.*required/i,
+  /ssl_with_user_auth_required/i,
 ];
 const AUTH_PATTERNS = [
   /logon failure/i,
@@ -42,7 +43,7 @@ const UNREACHABLE_PATTERNS = [
   /bad gateway/i,
   /websocket (closed|connection failed)/i,
   /couldn't open websocket/i,
-  /econnrefused|ehostunreach|enetunreach|etimedout/i,
+  /econnrefused|ehostunreach|enetunreach|etimedout|econnreset/i,
 ];
 const TLS_PATTERNS = [/tls/i, /certificate/i, /handshake failed/i];
 
