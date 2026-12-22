@@ -331,3 +331,15 @@ test('API: exportar cifrado e importar con frase; frase mala no toca nada', asyn
     b.kill();
   }
 });
+
+test('GTK: download-started va en WebContext y no puede impedir el arranque', () => {
+  const root = path.join(import.meta.dirname, '..');
+  const gtk = fs.readFileSync(path.join(root, 'gtk/vnsite_gtk.py'), 'utf8');
+  // Regresión 0.2.10: la señal es de WebContext; en WebView lanza
+  // TypeError en do_activate y la app no arranca en Debian 13.
+  assert.ok(!gtk.includes('webview.connect("download-started"'));
+  assert.ok(gtk.includes('webview.get_context()'));
+  assert.ok(gtk.includes('connect_optional(context, "download-started"'));
+  // Defensa: conectar señales opcionales nunca debe tumbar el arranque.
+  assert.ok(/def connect_optional[\s\S]*?except TypeError/.test(gtk));
+});

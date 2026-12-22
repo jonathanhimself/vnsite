@@ -124,11 +124,27 @@ class VnSiteApp(Gtk.Application):
                 settings.set_property(prop, True)
             except TypeError:
                 pass
-        webview.connect("permission-request", self.on_permission)
-        webview.connect("decide-policy", self.on_decide_policy)
+        # Señales opcionales: si alguna no existe en esta versión de
+        # WebKitGTK, la app debe arrancar igual (sin esa comodidad).
+        def connect_optional(obj, signal, handler):
+            try:
+                obj.connect(signal, handler)
+            except TypeError:
+                pass
+
+        connect_optional(webview, "permission-request", self.on_permission)
+        connect_optional(webview, "decide-policy", self.on_decide_policy)
         # Descargas (exportar la libreta): diálogo nativo para elegir
         # carpeta y nombre, como en el navegador con showSaveFilePicker.
-        webview.connect("download-started", self.on_download_started)
+        # Ojo: "download-started" es señal de WebContext, no de WebView;
+        # conectarla en la vista lanza TypeError y la app no arranca.
+        try:
+            context = webview.get_context()
+        except AttributeError:
+            context = None
+        if context is not None:
+            connect_optional(context, "download-started",
+                             self.on_download_started)
         webview.load_uri(f"http://127.0.0.1:{self.port}/")
 
         self.window = None
