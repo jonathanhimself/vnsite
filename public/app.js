@@ -2,7 +2,8 @@ import {
   WHATS_NEW_VERSION, shouldSendToRemote, shouldReceiveFromRemote,
   isPasteShortcut, extractRdpText, shouldShowWhatsNew,
 } from './clipboard.js';
-import { rdpAuthMode, describeRdpError } from './rdp.js';
+import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
+import { buildTree, groupOptions, groupPath } from './groups.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
 async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
@@ -48,6 +49,12 @@ $('key-btn').addEventListener('click', () => {
   $('key-text').focus();
 });
 $('key-cancel').addEventListener('click', () => $('key-dialog').close());
+// Cancelar en los diálogos de credenciales: type=button en el HTML para que
+// Enter en usuario/contraseña active Conectar/Enviar (único submit) y no
+// Cancelar. Aquí cerramos con returnValue 'cancel' explícito.
+$('cred-cancel').addEventListener('click', () => dialog.close('cancel'));
+$('rdp-cred-cancel').addEventListener('click',
+  () => $('rdp-credentials-dialog').close('cancel'));
 $('key-clear').addEventListener('click', () => {
   pendingKey = { key: '', passphrase: '' };
   $('key-btn').classList.remove('has-key');
@@ -424,6 +431,7 @@ function askCredentials(types, session) {
       });
     };
     dialog.addEventListener('close', onClose);
+    dialog.returnValue = 'cancel';
     dialog.showModal();
     (needUser ? $('cred-username') : $('cred-password')).focus();
   });
@@ -675,6 +683,34 @@ function attachRdpInput(session) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+function askRdpCredentials(session, presetUsername = '', errorMsg = '') {
+  return new Promise((resolve) => {
+    const dlg = $('rdp-credentials-dialog');
+    $('rdp-credentials-text').textContent =
+      `${session.label}: el servidor exige autenticación previa (NLA). `
+      + 'Introduce usuario y contraseña para conectar.';
+    $('rdp-cred-username').value = presetUsername || '';
+    $('rdp-cred-password').value = '';
+    $('rdp-cred-domain').value = '';
+    $('rdp-credentials-error').textContent = errorMsg || '';
+    const onClose = () => {
+      dlg.removeEventListener('close', onClose);
+      const password = $('rdp-cred-password').value;
+      $('rdp-cred-password').value = '';
+      if (dlg.returnValue !== 'ok') { resolve(null); return; }
+      resolve({
+        username: $('rdp-cred-username').value,
+        password,
+        domain: $('rdp-cred-domain').value,
+      });
+    };
+    dlg.addEventListener('close', onClose);
+    dlg.returnValue = 'cancel';
+    dlg.showModal();
+    (presetUsername ? $('rdp-cred-password') : $('rdp-cred-username')).focus();
+  });
+}
+
 async function connectRdp(host, port, username = '', password = '', name = '') {
   const el = document.createElement('div');
   el.className = 'screen';
@@ -692,7 +728,7 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     id: nextId++, protocol: 'rdp', host, port,
     label: name ? `${name} · RDP ${host}:${port}` : `RDP ${host}:${port}`,
     name: name || '',
-    username, password, desktopName: '', el, canvas,
+    username, desktopName: '', el, canvas,
     rfb: null, rdp: null, connected: false, closing: false,
     screenIndex: 0, screenCount: 1,
     viewOnly: $('view-only').checked, quality: Number($('quality').value),
@@ -702,34 +738,33 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
   sessions.set(session.id, session);
   activateSession(session.id);
 
-  try {
+  // Un intento de conexión con unas credenciales concretas. Con usuario y
+  // contraseña: CredSSP/NLA. Sin alguno de los dos: sin NLA, solo TLS, para
+  // que el destino muestre su logon (ver public/rdp.js). La contraseña solo
+  // vive en esta llamada: nunca se guarda en la sesión ni se registra.
+  async function attempt(user, pass, domain = '') {
     const mod = await loadIronRdp();
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const split = splitRdpUsername(user, domain);
     const builder = new mod.SessionBuilder();
-    builder.username(username || '');
-    builder.password(password || '');
+    builder.username(split.username || '');
+    builder.password(pass || '');
+    if (split.domain) builder.serverDomain(split.domain);
     builder.destination(`${host}:${port}`);
     builder.proxyAddress(`${proto}//${location.host}/rdp`);
     builder.authToken('none');
     builder.desktopSize(new mod.DesktopSize(width, height));
     builder.renderCanvas(canvas);
-    // Con usuario y contraseña: CredSSP/NLA. Sin alguno de los dos:
-    // sin NLA, solo TLS, para que el destino muestre su pantalla de
-    // inicio de sesión (ver public/rdp.js).
-    const auth = rdpAuthMode(username, password);
+    const auth = rdpAuthMode(split.username, pass);
     session.rdpAuthMode = auth.mode;
     builder.extension(new mod.Extension('enable_tls', true));
     builder.extension(new mod.Extension('enable_credssp', auth.enableCredssp));
     session.rdpMod = mod;
-    // Canal cliprdr: los callbacks se registran siempre y la casilla
-    // «Portapapeles» decide en cada momento si se sincroniza o se ignora,
-    // para poder activarlo/desactivarlo sin reconectar.
     builder.remoteClipboardChangedCallback((clipboardData) => {
       const text = extractRdpText(clipboardData);
       if (text) receiveTextFromRemote(session, text);
     });
     builder.forceClipboardUpdateCallback(() => {
-      // El remoto pide nuestro portapapeles (p. ej. al pegar allí).
       syncLocalClipboardTo(session);
     });
     builder.setCursorStyleCallbackContext(canvas);
@@ -760,7 +795,52 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
       session.statusKind = 'error';
       updateUI();
     });
+  }
+
+  try {
+    await attempt(username, password);
   } catch (err) {
+    if (session.closing) return;
+    // Flujo Remmina/mstsc: sin credenciales y el servidor impone NLA →
+    // pedirlas en diálogo y reintentar una vez, sin enseñar un error de
+    // «PC desconectado». Cancelar cierra la pestaña limpio.
+    if (shouldPromptRdpCredentials({ mode: session.rdpAuthMode, err })
+        || classifyRdpError(err) === 'auth') {
+      session.statusText = `${host}:${port} exige autenticación previa (NLA): introduce tus credenciales…`;
+      session.statusKind = '';
+      updateUI();
+      // Hasta 3 intentos desde el diálogo: si CredSSP rechaza
+      // (STATUS_LOGON_FAILURE), se vuelve a pedir con el error a la vista
+      // y la ayuda de formato, como Remmina, en vez de dejar la pestaña
+      // muerta. Cancelar cierra limpio.
+      let preset = username;
+      let lastError = classifyRdpError(err) === 'auth'
+        ? describeRdpError(err, { host, port, hasCredentials: true }) : '';
+      for (let i = 0; i < 3; i++) {
+        const creds = await askRdpCredentials(session, preset, lastError);
+        if (session.closing) return;
+        if (!creds) { closeSession(session.id); return; }
+        preset = creds.username;
+        session.username = creds.username;
+        session.statusText = `Conectando por RDP a ${host}:${port}…`;
+        session.statusKind = '';
+        updateUI();
+        try {
+          await attempt(creds.username, creds.password, creds.domain);
+          return;
+        } catch (retryErr) {
+          if (session.closing) return;
+          lastError = describeRdpError(retryErr,
+            { host, port, hasCredentials: true });
+          if (classifyRdpError(retryErr) !== 'auth') break;
+        }
+      }
+      session.connected = false;
+      session.statusText = lastError;
+      session.statusKind = 'error';
+      updateUI();
+      return;
+    }
     session.connected = false;
     session.statusText = describeRdpError(err,
       { host, port, hasCredentials: session.rdpAuthMode === 'credssp' });
@@ -772,6 +852,7 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
 // ---------- Usuarios y libreta de direcciones ----------
 let currentUser = null;
 let entries = [];
+let groups = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -830,9 +911,12 @@ $('sidebar-toggle').addEventListener('click', () => {
 
 async function loadEntries() {
   try {
-    const data = await api('/api/entries');
-    entries = data.entries;
+    const [entriesData, groupsData] = await Promise.all([
+      api('/api/entries'), api('/api/groups')]);
+    entries = entriesData.entries;
+    groups = groupsData.groups;
     renderEntries();
+    renderAddressPage();
   } catch (err) { setStatus(`Libreta: ${err.message}`, 'error'); }
 }
 
@@ -841,7 +925,8 @@ function renderEntries() {
   const list = $('ab-list');
   list.innerHTML = '';
   const shown = entries.filter((e) => !filter
-    || e.name.toLowerCase().includes(filter) || e.host.toLowerCase().includes(filter));
+    || e.name.toLowerCase().includes(filter) || e.host.toLowerCase().includes(filter)
+    || (e.groupId && groupPath(groups, e.groupId).toLowerCase().includes(filter)));
   $('ab-empty').hidden = entries.length !== 0;
   for (const entry of shown) {
     const card = document.createElement('div');
@@ -855,7 +940,7 @@ function renderEntries() {
     star.title = entry.favorite ? 'Quitar de favoritos' : 'Marcar favorito';
     star.addEventListener('click', async () => {
       await api(`/api/entries/${entry.id}`, { method: 'PUT',
-        body: { ...entry, favorite: !entry.favorite } }).catch((err) => setStatus(err.message, 'error'));
+        body: { ...entry, favorite: !entry.favorite, groupId: entry.groupId ?? null } }).catch((err) => setStatus(err.message, 'error'));
       loadEntries();
     });
     const menuBtn = document.createElement('button'); menuBtn.type = 'button';
@@ -885,7 +970,14 @@ function renderEntries() {
     });
     menu.append(edit, del);
     menuBtn.addEventListener('click', () => { menu.hidden = !menu.hidden; });
-    card.append(top, sub, connect, menu);
+    if (entry.groupId) {
+      const path = document.createElement('div'); path.className = 'ab-group-path';
+      path.textContent = '📁 ' + groupPath(groups, entry.groupId);
+      path.title = path.textContent;
+      card.append(top, sub, path, connect, menu);
+    } else {
+      card.append(top, sub, connect, menu);
+    }
     list.appendChild(card);
   }
 }
@@ -902,12 +994,25 @@ async function connectEntry(entry) {
     startConnection({ protocol: full.protocol, host: full.host, port: full.port,
       username: full.username || '', password: full.password || '', name: full.name,
       entryId: full.protocol === 'ssh' ? full.id : null });
+    if (!$('address-page').hidden) minimizeAddressPage(); // al conectar, la libreta se minimiza sola
     loadEntries(); // refresca orden por último uso
   } catch (err) { setStatus(err.message, 'error'); }
 }
 
 // Diálogo de entrada (nueva / editar / guardar conexión actual)
 let editingId = null;
+function fillGroupSelect(select, selectedId, excludeId = null, rootLabel = 'Sin grupo') {
+  select.innerHTML = '';
+  const root = document.createElement('option');
+  root.value = ''; root.textContent = rootLabel;
+  select.appendChild(root);
+  for (const opt of groupOptions(groups, excludeId)) {
+    const el = document.createElement('option');
+    el.value = String(opt.id); el.textContent = opt.label;
+    select.appendChild(el);
+  }
+  select.value = selectedId ? String(selectedId) : '';
+}
 function openEntryDialog(entry = null, prefill = null) {
   editingId = entry ? entry.id : null;
   $('entry-title').textContent = entry ? `Editar: ${entry.name}` : 'Nuevo PC';
@@ -930,6 +1035,8 @@ function openEntryDialog(entry = null, prefill = null) {
   $('entry-clear-key-row').hidden = !(entry && entry.hasKey);
   $('entry-clear-key').checked = false;
   $('entry-favorite').checked = !!(entry && entry.favorite);
+  fillGroupSelect($('entry-group'),
+    entry ? entry.groupId : (prefill && prefill.groupId) || null);
   $('entry-error').textContent = '';
   $('entry-dialog').showModal();
   $('entry-name').focus();
@@ -952,6 +1059,7 @@ $('entry-form').addEventListener('submit', async (e) => {
     port: Number($('entry-port').value),
     username: $('entry-username').value.trim(),
     favorite: $('entry-favorite').checked,
+    groupId: $('entry-group').value ? Number($('entry-group').value) : null,
   };
   if ($('entry-password').value) body.password = $('entry-password').value;
   if ($('entry-clear-password').checked) body.clearPassword = true;
@@ -979,6 +1087,217 @@ $('save-conn-btn').addEventListener('click', () => {
       port: $('port').value, username: $('username').value, password: $('password').value,
       privateKey: pendingKey.key, passphrase: pendingKey.passphrase });
   }
+});
+
+
+// ---------- Página de libreta con grupos ----------
+const collapsedGroups = new Set(
+  JSON.parse(localStorage.getItem('vnsite-collapsed-groups') || '[]'));
+function saveCollapsed() {
+  localStorage.setItem('vnsite-collapsed-groups', JSON.stringify([...collapsedGroups]));
+}
+function openAddressPage() {
+  $('workspace').hidden = true;
+  $('address-page').hidden = false;
+  renderAddressPage();
+  $('ap-search').focus();
+}
+function minimizeAddressPage() {
+  $('address-page').hidden = true;
+  $('workspace').hidden = false;
+  window.dispatchEvent(new Event('resize'));
+}
+$('address-page-btn').addEventListener('click', openAddressPage);
+$('ap-back').addEventListener('click', minimizeAddressPage);
+$('ap-search').addEventListener('input', renderAddressPage);
+$('ap-new-group').addEventListener('click', () => openGroupDialog(null, null));
+$('ap-new-entry').addEventListener('click', () => openEntryDialog());
+
+function apButton(label, title, onClick, danger = false) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; b.title = title;
+  if (danger) b.className = 'danger';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function renderAddressPage() {
+  const page = $('address-page');
+  if (!page || page.hidden) return;
+  const filter = $('ap-search').value.trim();
+  const { roots, ungrouped } = buildTree(groups, entries, filter);
+  $('ap-summary').textContent =
+    `${entries.length} ${entries.length === 1 ? 'ordenador' : 'ordenadores'} · ` +
+    `${groups.length} ${groups.length === 1 ? 'grupo' : 'grupos'}`;
+  $('ap-empty').hidden = !(entries.length === 0 && groups.length === 0);
+  const tree = $('ap-tree');
+  tree.innerHTML = '';
+  for (const node of roots) tree.appendChild(renderGroupNode(node, filter));
+  if (ungrouped.length) {
+    const title = document.createElement('h2');
+    title.className = 'ap-ungrouped-title';
+    title.textContent = groups.length ? 'Sin grupo' : 'Ordenadores';
+    tree.appendChild(title);
+    for (const entry of ungrouped) tree.appendChild(renderEntryRow(entry));
+  }
+  if (filter && roots.length === 0 && ungrouped.length === 0) {
+    const none = document.createElement('p');
+    none.className = 'ap-no-results';
+    none.textContent = `Nada coincide con «${filter}».`;
+    tree.appendChild(none);
+  }
+}
+
+function renderGroupNode(node, filter) {
+  const { group } = node;
+  const wrap = document.createElement('div');
+  wrap.className = 'ap-group';
+  const head = document.createElement('div');
+  head.className = 'ap-group-head';
+  const collapsed = !filter && collapsedGroups.has(group.id);
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'ap-toggle' + (collapsed ? ' closed' : '');
+  toggle.textContent = '▾';
+  toggle.title = collapsed ? 'Desplegar grupo' : 'Plegar grupo';
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  toggle.addEventListener('click', () => {
+    if (collapsedGroups.has(group.id)) collapsedGroups.delete(group.id);
+    else collapsedGroups.add(group.id);
+    saveCollapsed();
+    renderAddressPage();
+  });
+  const folder = document.createElement('span');
+  folder.className = 'ap-folder';
+  folder.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+  const name = document.createElement('span');
+  name.className = 'ap-group-name';
+  name.textContent = group.name;
+  name.title = groupPath(groups, group.id);
+  const count = document.createElement('span');
+  count.className = 'ap-count';
+  count.textContent = String(node.total);
+  count.title = `${node.total} ${node.total === 1 ? 'ordenador' : 'ordenadores'} en este grupo y sus subgrupos`;
+  const actions = document.createElement('div');
+  actions.className = 'ap-group-actions';
+  actions.append(
+    apButton('+ Subgrupo', `Crear un subgrupo dentro de «${group.name}»`,
+      () => openGroupDialog(null, group.id)),
+    apButton('+ PC', `Añadir un ordenador en «${group.name}»`,
+      () => openEntryDialog(null, { groupId: group.id })),
+    apButton('Renombrar', 'Renombrar o mover este grupo',
+      () => openGroupDialog(group, group.parentId)),
+    apButton('Borrar', 'Borrar el grupo (no se pierde nada)', async () => {
+      if (!confirm(`¿Borrar el grupo «${group.name}»?\n\nSus subgrupos y ordenadores no se borran: ` +
+        'suben al grupo padre o quedan sin grupo.')) return;
+      await api(`/api/groups/${group.id}`, { method: 'DELETE' })
+        .catch((err) => setStatus(err.message, 'error'));
+      loadEntries();
+    }, true),
+  );
+  head.append(toggle, folder, name, count, actions);
+  wrap.appendChild(head);
+  const children = document.createElement('div');
+  children.className = 'ap-children';
+  children.hidden = collapsed;
+  for (const child of node.children) children.appendChild(renderGroupNode(child, filter));
+  for (const entry of node.entries) children.appendChild(renderEntryRow(entry));
+  if (node.children.length === 0 && node.entries.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'ap-no-results';
+    empty.textContent = 'Grupo vacío: añade un subgrupo o un PC.';
+    children.appendChild(empty);
+  }
+  wrap.appendChild(children);
+  return wrap;
+}
+
+function renderEntryRow(entry) {
+  const row = document.createElement('div');
+  row.className = 'ap-entry';
+  const pill = document.createElement('span');
+  pill.className = `proto-pill ${entry.protocol}`;
+  pill.textContent = entry.protocol.toUpperCase();
+  const main = document.createElement('div');
+  main.className = 'ap-entry-main';
+  const name = document.createElement('div');
+  name.className = 'ap-entry-name';
+  name.textContent = entry.name;
+  name.title = entry.name;
+  const sub = document.createElement('div');
+  sub.className = 'ap-entry-sub';
+  sub.textContent = `${entry.host}:${entry.port}`
+    + (entry.username ? ` · ${entry.username}` : '')
+    + (entry.hasKey ? ' · 🔑 clave' : entry.hasPassword ? ' · 🔒 contraseña' : '');
+  main.append(name, sub);
+  const star = document.createElement('button');
+  star.type = 'button';
+  star.className = 'ab-star' + (entry.favorite ? ' fav' : '');
+  star.textContent = entry.favorite ? '★' : '☆';
+  star.title = entry.favorite ? 'Quitar de favoritos' : 'Marcar favorito';
+  star.addEventListener('click', async () => {
+    await api(`/api/entries/${entry.id}`, { method: 'PUT',
+      body: { ...entry, favorite: !entry.favorite, groupId: entry.groupId ?? null } })
+      .catch((err) => setStatus(err.message, 'error'));
+    loadEntries();
+  });
+  const move = document.createElement('select');
+  move.className = 'ap-move';
+  move.title = 'Mover a otro grupo';
+  move.setAttribute('aria-label', `Grupo de ${entry.name}`);
+  fillGroupSelect(move, entry.groupId);
+  move.addEventListener('change', async () => {
+    await api(`/api/entries/${entry.id}`, { method: 'PUT',
+      body: { ...entry, groupId: move.value ? Number(move.value) : null } })
+      .catch((err) => setStatus(err.message, 'error'));
+    loadEntries();
+  });
+  const connect = document.createElement('button');
+  connect.type = 'button';
+  connect.className = 'ap-connect';
+  connect.textContent = 'Conectar';
+  connect.addEventListener('click', () => { minimizeAddressPage(); connectEntry(entry); });
+  const actions = document.createElement('div');
+  actions.className = 'ap-entry-actions';
+  actions.append(
+    apButton('Editar', 'Editar este ordenador', () => openEntryDialog(entry)),
+    apButton('Borrar', 'Borrar de la libreta', async () => {
+      if (!confirm(`¿Borrar «${entry.name}» de tu libreta?`)) return;
+      await api(`/api/entries/${entry.id}`, { method: 'DELETE' })
+        .catch((err) => setStatus(err.message, 'error'));
+      loadEntries();
+    }, true),
+  );
+  row.append(pill, main, star, move, connect, actions);
+  return row;
+}
+
+// Diálogo de grupo (nuevo / subgrupo / renombrar y mover)
+let editingGroupId = null;
+function openGroupDialog(group = null, parentId = null) {
+  editingGroupId = group ? group.id : null;
+  $('group-title').textContent = group ? `Grupo: ${group.name}`
+    : parentId ? 'Nuevo subgrupo' : 'Nuevo grupo';
+  $('group-name').value = group ? group.name : '';
+  fillGroupSelect($('group-parent'),
+    group ? group.parentId : parentId, editingGroupId, '— Nivel principal —');
+  $('group-error').textContent = '';
+  $('group-dialog').showModal();
+  $('group-name').focus();
+}
+$('group-cancel').addEventListener('click', () => $('group-dialog').close());
+$('group-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = {
+    name: $('group-name').value.trim(),
+    parentId: $('group-parent').value ? Number($('group-parent').value) : null,
+  };
+  try {
+    if (editingGroupId) await api(`/api/groups/${editingGroupId}`, { method: 'PUT', body });
+    else await api('/api/groups', { method: 'POST', body });
+    $('group-dialog').close();
+    loadEntries();
+  } catch (err) { $('group-error').textContent = err.message; }
 });
 
 // ---------- Admin: gestión de usuarios ----------

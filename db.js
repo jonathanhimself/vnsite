@@ -46,6 +46,15 @@ db.exec(`
     share_clipboard INTEGER NOT NULL DEFAULT 1,
     whats_new_seen TEXT NOT NULL DEFAULT ''
   );
+  CREATE TABLE IF NOT EXISTS groups(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    parent_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   CREATE TABLE IF NOT EXISTS entries(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -94,6 +103,25 @@ db.exec(`
       ALTER TABLE entries_new RENAME TO entries;
       PRAGMA foreign_keys=ON;
     `);
+  }
+}
+
+// Migración: grupos de la libreta. Tabla groups (árbol por usuario, padre
+// opcional, profundidad arbitraria) y entries.group_id (NULL = sin grupo).
+// Idempotente y sin perder entradas existentes.
+{
+  db.exec(`CREATE TABLE IF NOT EXISTS groups(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    parent_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`);
+  const cols = db.prepare("PRAGMA table_info(entries)").all().map((c) => c.name);
+  if (!cols.includes('group_id')) {
+    db.exec('ALTER TABLE entries ADD COLUMN group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL');
   }
 }
 
@@ -171,16 +199,41 @@ export const q = {
                                      WHERE s.token_hash=? AND s.expires_at>?`).get(th, Date.now()),
   deleteSession: (th) => db.prepare('DELETE FROM sessions WHERE token_hash=?').run(th),
   deleteUserSessions: (uid) => db.prepare('DELETE FROM sessions WHERE user_id=?').run(uid),
-  listEntries: (uid) => db.prepare(`SELECT id,name,protocol,host,port,username,
+  listEntries: (uid) => db.prepare(`SELECT id,name,protocol,host,port,username,group_id,
       (password_enc IS NOT NULL) AS has_password,
       (ssh_key_enc IS NOT NULL) AS has_key, favorite, last_used_at
       FROM entries WHERE user_id=?
       ORDER BY favorite DESC, last_used_at IS NULL, last_used_at DESC, name COLLATE NOCASE`).all(uid),
   entryById: (id, uid) => db.prepare('SELECT * FROM entries WHERE id=? AND user_id=?').get(id, uid),
-  createEntry: (e) => db.prepare(`INSERT INTO entries(user_id,name,protocol,host,port,username,password_enc,ssh_key_enc,favorite)
-      VALUES(?,?,?,?,?,?,?,?,?)`).run(e.user_id, e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite),
-  updateEntry: (e) => db.prepare(`UPDATE entries SET name=?,protocol=?,host=?,port=?,username=?,password_enc=?,ssh_key_enc=?,favorite=?,updated_at=datetime('now')
-      WHERE id=? AND user_id=?`).run(e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite, e.id, e.user_id),
+  createEntry: (e) => db.prepare(`INSERT INTO entries(user_id,name,protocol,host,port,username,password_enc,ssh_key_enc,favorite,group_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(e.user_id, e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite, e.group_id ?? null),
+  updateEntry: (e) => db.prepare(`UPDATE entries SET name=?,protocol=?,host=?,port=?,username=?,password_enc=?,ssh_key_enc=?,favorite=?,group_id=?,updated_at=datetime('now')
+      WHERE id=? AND user_id=?`).run(e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite, e.group_id ?? null, e.id, e.user_id),
+  // Grupos de la libreta: árbol por usuario. Borrar un grupo nunca pierde
+  // datos: sus subgrupos y sus entradas suben al grupo padre (o quedan sin
+  // grupo si era raíz).
+  listGroups: (uid) => db.prepare(`SELECT id,name,parent_id,sort_order FROM groups
+      WHERE user_id=? ORDER BY sort_order, name COLLATE NOCASE`).all(uid),
+  groupById: (id, uid) => db.prepare('SELECT * FROM groups WHERE id=? AND user_id=?').get(id, uid),
+  createGroup: (g) => db.prepare(`INSERT INTO groups(user_id,name,parent_id,sort_order)
+      VALUES(?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM groups WHERE user_id=? AND parent_id IS ?))`)
+    .run(g.user_id, g.name, g.parent_id ?? null, g.user_id, g.parent_id ?? null),
+  updateGroup: (g) => db.prepare(`UPDATE groups SET name=?,parent_id=?,updated_at=datetime('now')
+      WHERE id=? AND user_id=?`).run(g.name, g.parent_id ?? null, g.id, g.user_id),
+  deleteGroup: (id, uid) => {
+    const group = db.prepare('SELECT * FROM groups WHERE id=? AND user_id=?').get(id, uid);
+    if (!group) return false;
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE groups SET parent_id=? WHERE parent_id=? AND user_id=?')
+        .run(group.parent_id ?? null, id, uid);
+      db.prepare('UPDATE entries SET group_id=? WHERE group_id=? AND user_id=?')
+        .run(group.parent_id ?? null, id, uid);
+      db.prepare('DELETE FROM groups WHERE id=? AND user_id=?').run(id, uid);
+      db.exec('COMMIT');
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
+    return true;
+  },
   deleteEntry: (id, uid) => db.prepare('DELETE FROM entries WHERE id=? AND user_id=?').run(id, uid),
   touchEntry: (id, uid) => db.prepare("UPDATE entries SET last_used_at=datetime('now') WHERE id=? AND user_id=?").run(id, uid),
   // Preferencias por usuario: portapapeles compartido y última versión del

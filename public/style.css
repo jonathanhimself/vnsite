@@ -1,4 +1,18 @@
 * { box-sizing: border-box; }
+:root { color-scheme: dark; }
+/* Selects oscuros también en WebKitGTK (.deb), que si no los pinta blancos
+   con el valor invisible: sin apariencia nativa, chevron propio y opciones
+   oscuras. Vale para Protocolo, Grupo, Calidad y cualquier otro select. */
+select {
+  appearance: none; -webkit-appearance: none;
+  background-color: #0d1219; color: #eef2f8;
+  border: 1px solid #3a4c6b; border-radius: 6px;
+  padding: 8px 30px 8px 10px; font-size: 15px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23b9c6da' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+select option { background-color: #141c29; color: #eef2f8; }
+select:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
 body {
   margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   background: #10151d; color: #eef2f8; height: 100vh; display: flex; flex-direction: column;
@@ -65,11 +79,11 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
 .quality-label { flex-direction: row; align-items: center; }
 .quality-label select {
   background: #26344d; color: #eef2f8; border: 1px solid #3a4c6b;
-  border-radius: 6px; padding: 0 6px; font-size: 13.5px; cursor: pointer; width: 92px;
+  border-radius: 6px; padding: 0 26px 0 8px; font-size: 13.5px; cursor: pointer; width: 104px;
 }
 /* El estado puede ser un error largo (p. ej. NLA exigido): que se lea entero,
    en varias líneas si hace falta, nunca truncado con ellipsis. */
-#status { margin-left: auto; font-size: 13px; line-height: 1.3; color: #b9c6da; white-space: normal; overflow-wrap: anywhere; max-width: min(560px, 42vw); padding-left: 8px; text-align: right; }
+#status { margin-left: auto; flex: 1 1 220px; min-width: 180px; font-size: 13px; line-height: 1.3; color: #b9c6da; white-space: normal; overflow-wrap: anywhere; max-width: min(560px, 42vw); padding-left: 8px; text-align: right; }
 #status.ok { color: #8fe393; }
 #status.error { color: #ff9c9c; }
 #session-tabs {
@@ -135,7 +149,18 @@ dialog input { width: 100%; }
 }
 #address-book.collapsed { display: none; }
 .ab-head { display: flex; align-items: center; justify-content: space-between; }
-.ab-head h2 { margin: 0; font-size: 16px; }
+/* El título «Libreta» de la columna es el botón que abre la página completa */
+.ab-title-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: #26344d; color: #eef2f8; font-size: 15px; font-weight: 700;
+  padding: 7px 12px; border: 1px solid #35507a; border-radius: 9px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.ab-title-btn:hover { background: #31435f; border-color: #46679a; color: #fff; }
+.ab-title-btn:active { background: #3a4f73; }
+.ab-title-btn:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
+.ab-title-expand { color: #93a5c0; }
+.ab-title-btn:hover .ab-title-expand { color: #cfe2ff; }
 #ab-new { padding: 6px 10px; font-size: 13px; }
 #ab-search {
   background: #0d1219; color: #eef2f8; border: 1px solid #3a4c6b;
@@ -291,3 +316,98 @@ dialog textarea {
 .clipboard-panel-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 #clipboard-panel-copy { padding: 7px 18px; font-size: 14px; }
 #clipboard-panel-done { color: #8fe393; font-size: 13.5px; font-weight: 600; }
+
+/* ---------- Página de libreta con grupos ---------- */
+#address-page { flex: 1; overflow-y: auto; background: #10151d; min-height: 0; }
+#address-page[hidden] { display: none; }
+.ap-inner { max-width: 980px; margin: 0 auto; padding: 26px 22px 48px; }
+.ap-head { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
+#ap-back {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: #26344d; color: #dbe6f5; font-weight: 600; padding: 9px 16px;
+  border: 1px solid #35507a; border-radius: 9px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+#ap-back .ap-minimize-arrow { font-size: 16px; line-height: 1; color: #a9c7f5; }
+#ap-back:hover .ap-minimize-arrow { color: #fff; }
+#ap-back:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
+#ap-back:hover { background: #31435f; }
+.ap-title { flex: 1; min-width: 220px; }
+.ap-title h1 { margin: 0; font-size: 27px; letter-spacing: -.01em; }
+.ap-title p { margin: 5px 0 0; color: #93a5c0; font-size: 14px; }
+.ap-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+#ap-new-group { background: #26344d; color: #dbe6f5; }
+#ap-new-group:hover { background: #31435f; }
+#ap-search {
+  width: 100%; margin: 20px 0 16px; background: #0d1219; color: #eef2f8;
+  border: 1px solid #3a4c6b; border-radius: 10px; padding: 11px 14px; font-size: 15px;
+}
+#ap-search:focus { outline: 2px solid #7fd4ff; outline-offset: 1px; border-color: transparent; }
+.ap-group { margin: 10px 0; }
+.ap-group-head {
+  display: flex; align-items: center; gap: 9px; padding: 10px 12px;
+  background: #182130; border: 1px solid #2b3a52; border-radius: 11px;
+  transition: border-color .15s, background .15s;
+}
+.ap-group-head:hover { border-color: #3a4c6b; background: #1a2436; }
+.ap-toggle {
+  flex: none; width: 26px; height: 26px; padding: 0; border-radius: 7px;
+  background: #26344d; color: #c4d2e6; font-size: 13px; line-height: 1;
+  transition: transform .15s, background .15s;
+}
+.ap-toggle:hover { background: #31435f; color: #fff; }
+.ap-toggle.closed { transform: rotate(-90deg); }
+.ap-folder { flex: none; color: #7fd4ff; display: inline-flex; }
+.ap-group-name { font-size: 16.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-count {
+  flex: none; background: #26344d; color: #a9c7f5; font-size: 12px; font-weight: 700;
+  padding: 2px 9px; border-radius: 999px;
+}
+.ap-group-actions, .ap-entry-actions { margin-left: auto; display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.ap-group-actions button, .ap-entry-actions button {
+  background: #26344d; color: #dbe6f5; padding: 6px 11px; font-size: 12.5px; font-weight: 600;
+}
+.ap-group-actions button:hover, .ap-entry-actions button:hover { background: #31435f; }
+.ap-group-actions button.danger, .ap-entry-actions button.danger { background: transparent; color: #ff9c9c; }
+.ap-group-actions button.danger:hover, .ap-entry-actions button.danger:hover { background: #8b2e2e; color: #fff; }
+.ap-children { margin-left: 21px; padding-left: 16px; border-left: 1px solid #2b3a52; }
+.ap-children[hidden] { display: none; }
+.ap-entry {
+  display: flex; align-items: center; gap: 11px; margin: 7px 0; padding: 10px 12px;
+  background: #141c29; border: 1px solid #232f42; border-radius: 11px;
+  transition: border-color .15s, background .15s;
+}
+.ap-entry:hover { border-color: #3a4c6b; background: #182130; }
+.ap-entry-main { flex: 1; min-width: 0; }
+.ap-entry-name { font-size: 15.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-entry-sub { color: #93a5c0; font-size: 12.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-entry .ab-star { flex: none; }
+.ap-move {
+  background: #0d1219; color: #c4d2e6; border: 1px solid #3a4c6b; border-radius: 7px;
+  padding: 6px 8px; font-size: 12.5px; max-width: 210px; cursor: pointer;
+}
+.ap-connect {
+  background: #22314a; color: #a9c7f5; border: 1px solid #35507a;
+  padding: 8px 18px; font-size: 13.5px;
+}
+.ap-connect:hover { background: #2b4062; color: #cfe2ff; border-color: #46679a; }
+.ap-ungrouped-title {
+  margin: 24px 0 4px; color: #93a5c0; font-size: 13px; font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+}
+#ap-empty { text-align: center; color: #93a5c0; padding: 54px 20px; line-height: 1.6; }
+#ap-empty p { max-width: 520px; margin: 8px auto; font-size: 15px; }
+.ap-empty-logo { height: 54px; margin: 0 auto 16px; opacity: .9; }
+.ap-no-results { text-align: center; color: #93a5c0; padding: 36px 20px; font-size: 15px; }
+#group-dialog { width: min(94vw, 440px); }
+#group-form select, #entry-form select {
+  background: #0d1219; color: #eef2f8; border: 1px solid #3a4c6b;
+  border-radius: 6px; padding: 8px 10px; font-size: 15px; width: 100%;
+}
+.ab-group-path { color: #7e90ab; font-size: 11.5px; margin: -4px 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  .ap-inner { padding: 18px 12px 40px; }
+  .ap-entry { flex-wrap: wrap; }
+  .ap-children { margin-left: 8px; padding-left: 10px; }
+  .ap-move { max-width: 150px; }
+}

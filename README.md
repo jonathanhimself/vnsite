@@ -23,6 +23,20 @@ contraseña), RA2ne, XVP, ARD (Apple Remote Desktop) y MSLogon II / UnixLogon
 autenticación Kerberos/GSSAPI; si un servidor solo ofrece esos tipos, la
 conexión fallará en el handshake y la página mostrará el error.
 
+## Libreta de direcciones con grupos
+
+Cada usuario tiene su libreta de ordenadores. Además de la columna lateral
+para conectar rápido, el botón **«Libreta»** encima de esa columna abre la
+página completa de la libreta (se cierra con **«↓ Minimizar»**, o sola al
+abrir una conexión desde ahí), donde los ordenadores se organizan en
+**grupos y subgrupos anidados sin límite** y con nombres libres (por
+ejemplo «Francia» → «marketing» → «contabilidad» → …). Desde ahí se crean
+grupos, subgrupos y PCs dentro de un grupo, se renombra y se mueve todo
+entre grupos, y se conecta. Borrar un grupo nunca borra nada: sus
+subgrupos y ordenadores suben al grupo padre o quedan sin grupo. Igual en
+la web multiusuario (grupos privados por usuario) y en la app GTK
+monousuario.
+
 ## Ejecutar
 
 Con Docker:
