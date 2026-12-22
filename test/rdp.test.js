@@ -146,3 +146,37 @@ test('selects oscuros para WebKitGTK: color-scheme y apariencia propia', async (
   assert.match(css, /select\s*\{[^}]*appearance:\s*none/);
   assert.match(css, /select option\s*\{[^}]*background-color:\s*#141c29/);
 });
+
+// Caso real 2026-12-22 en el .deb: RDP a un PC nuevo sin credenciales
+// arriba, diálogo, usuario+contraseña y Enter en el campo contraseña →
+// la pestaña se cerraba en silencio y volvía a «Sin conexión», como si
+// cancelara. Causa: en un <form method="dialog">, Enter activa el primer
+// botón submit del formulario («default button»); Cancelar iba primero y
+// era submit, así que Enter = Cancelar. En el PC que «ya funcionaba» Jon
+// había hecho clic en Conectar. Arreglo: Cancelar type=button con cierre
+// explícito y Conectar/Enviar como único submit, para que Enter conecte.
+test('diálogos de credenciales: Enter conecta, no cancela', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  for (const [formId, cancelId, okId] of [
+    ['rdp-credentials-form', 'rdp-cred-cancel', 'rdp-cred-submit'],
+    ['credentials-form', 'cred-cancel', 'cred-submit'],
+  ]) {
+    const form = html.match(new RegExp(`<form method="dialog" id="${formId}">[\\s\\S]*?</form>`));
+    assert.ok(form, `formulario ${formId}`);
+    const buttons = [...form[0].matchAll(/<button([^>]*)>/g)].map((m) => m[1]);
+    const submits = buttons.filter((a) => !/type="button"/.test(a));
+    // Único submit: el de confirmar (value=ok). Enter lo activa a él.
+    assert.equal(submits.length, 1, `${formId}: submits ${submits}`);
+    assert.match(submits[0], new RegExp(`id="${okId}"`));
+    assert.match(submits[0], /value="ok"/);
+    // Cancelar es type=button: nunca es el default button.
+    const cancel = buttons.find((a) => a.includes(`id="${cancelId}"`));
+    assert.ok(cancel && /type="button"/.test(cancel), `${formId}: cancelar`);
+    // Y su clic cierra con returnValue cancel explícito.
+    assert.match(app, new RegExp(`\\$\\('${cancelId}'\\).*close\\('cancel'\\)`, 's'));
+  }
+  // returnValue se resetea antes de abrir: un Esc no hereda el «ok» anterior.
+  assert.equal((app.match(/returnValue = 'cancel';/g) || []).length, 2);
+});

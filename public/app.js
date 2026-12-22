@@ -49,6 +49,12 @@ $('key-btn').addEventListener('click', () => {
   $('key-text').focus();
 });
 $('key-cancel').addEventListener('click', () => $('key-dialog').close());
+// Cancelar en los diálogos de credenciales: type=button en el HTML para que
+// Enter en usuario/contraseña active Conectar/Enviar (único submit) y no
+// Cancelar. Aquí cerramos con returnValue 'cancel' explícito.
+$('cred-cancel').addEventListener('click', () => dialog.close('cancel'));
+$('rdp-cred-cancel').addEventListener('click',
+  () => $('rdp-credentials-dialog').close('cancel'));
 $('key-clear').addEventListener('click', () => {
   pendingKey = { key: '', passphrase: '' };
   $('key-btn').classList.remove('has-key');
@@ -425,6 +431,7 @@ function askCredentials(types, session) {
       });
     };
     dialog.addEventListener('close', onClose);
+    dialog.returnValue = 'cancel';
     dialog.showModal();
     (needUser ? $('cred-username') : $('cred-password')).focus();
   });
@@ -698,6 +705,7 @@ function askRdpCredentials(session, presetUsername = '', errorMsg = '') {
       });
     };
     dlg.addEventListener('close', onClose);
+    dlg.returnValue = 'cancel';
     dlg.showModal();
     (presetUsername ? $('rdp-cred-password') : $('rdp-cred-username')).focus();
   });
