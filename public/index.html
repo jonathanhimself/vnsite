@@ -60,9 +60,6 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
     <button id="save-conn-btn" class="icon-btn" type="button" title="Guardar esta conexión en tu libreta" aria-label="Guardar esta conexión en tu libreta">★</button>
-    <button id="address-page-btn" type="button" title="Abrir la libreta de direcciones completa, con grupos">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-      Libreta</button>
   </div>
   <span id="status" role="status">Sin conexión</span>
   <span class="toolbar-sep" aria-hidden="true"></span>
@@ -76,7 +73,13 @@
 <div id="workspace">
 <aside id="address-book" aria-label="Libreta de direcciones">
   <div class="ab-head">
-    <h2>Libreta</h2>
+    <button id="address-page-btn" class="ab-title-btn" type="button"
+            title="Abrir la libreta de direcciones completa, con grupos"
+            aria-label="Abrir la libreta de direcciones completa, con grupos">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      Libreta
+      <svg class="ab-title-expand" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+    </button>
     <button id="ab-new" type="button">+ Nuevo PC</button>
   </div>
   <input id="ab-search" type="search" placeholder="Buscar persona o IP…" autocomplete="off">
@@ -104,7 +107,7 @@
 <section id="address-page" hidden aria-label="Libreta de direcciones">
   <div class="ap-inner">
     <div class="ap-head">
-      <button id="ap-back" type="button" title="Volver a las sesiones">← Sesiones</button>
+      <button id="ap-back" type="button" title="Minimizar la libreta y ver las sesiones" aria-label="Minimizar la libreta y ver las sesiones"><span class="ap-minimize-arrow" aria-hidden="true">↓</span> Minimizar</button>
       <div class="ap-title">
         <h1>Libreta de direcciones</h1>
         <p id="ap-summary"></p>
@@ -268,8 +271,9 @@
   <p class="whats-new-lead">Tu libreta de ordenadores ahora tiene su propia página,
      con <strong>grupos y subgrupos</strong> para organizarla como quieras.</p>
   <ul class="whats-new-list">
-    <li><strong>Botón «Libreta»</strong> en la barra superior: abre la página completa
-        de la libreta, con buscador y vuelta a las sesiones en un clic.</li>
+    <li><strong>Botón «Libreta»</strong> encima de la columna izquierda: abre la página
+        completa de la libreta, con buscador; se minimiza con «↓ Minimizar» o sola
+        al abrir una conexión desde ahí.</li>
     <li><strong>Grupos anidados sin límite:</strong> por ejemplo «Francia», dentro
         «marketing», dentro «contabilidad»… con los nombres que quieras.</li>
     <li><strong>Todo desde ahí:</strong> crear subgrupos y PCs dentro de un grupo,

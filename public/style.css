@@ -135,7 +135,18 @@ dialog input { width: 100%; }
 }
 #address-book.collapsed { display: none; }
 .ab-head { display: flex; align-items: center; justify-content: space-between; }
-.ab-head h2 { margin: 0; font-size: 16px; }
+/* El título «Libreta» de la columna es el botón que abre la página completa */
+.ab-title-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: #26344d; color: #eef2f8; font-size: 15px; font-weight: 700;
+  padding: 7px 12px; border: 1px solid #35507a; border-radius: 9px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.ab-title-btn:hover { background: #31435f; border-color: #46679a; color: #fff; }
+.ab-title-btn:active { background: #3a4f73; }
+.ab-title-btn:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
+.ab-title-expand { color: #93a5c0; }
+.ab-title-btn:hover .ab-title-expand { color: #cfe2ff; }
 #ab-new { padding: 6px 10px; font-size: 13px; }
 #ab-search {
   background: #0d1219; color: #eef2f8; border: 1px solid #3a4c6b;
@@ -293,16 +304,19 @@ dialog textarea {
 #clipboard-panel-done { color: #8fe393; font-size: 13.5px; font-weight: 600; }
 
 /* ---------- Página de libreta con grupos ---------- */
-#address-page-btn {
-  display: inline-flex; align-items: center; gap: 7px;
-  background: #26344d; color: #dbe6f5; font-weight: 600;
-}
-#address-page-btn:hover { background: #31435f; }
 #address-page { flex: 1; overflow-y: auto; background: #10151d; min-height: 0; }
 #address-page[hidden] { display: none; }
 .ap-inner { max-width: 980px; margin: 0 auto; padding: 26px 22px 48px; }
 .ap-head { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
-#ap-back { background: #26344d; font-weight: 600; padding: 9px 16px; }
+#ap-back {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: #26344d; color: #dbe6f5; font-weight: 600; padding: 9px 16px;
+  border: 1px solid #35507a; border-radius: 9px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+#ap-back .ap-minimize-arrow { font-size: 16px; line-height: 1; color: #a9c7f5; }
+#ap-back:hover .ap-minimize-arrow { color: #fff; }
+#ap-back:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
 #ap-back:hover { background: #31435f; }
 .ap-title { flex: 1; min-width: 220px; }
 .ap-title h1 { margin: 0; font-size: 27px; letter-spacing: -.01em; }

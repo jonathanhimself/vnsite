@@ -915,6 +915,7 @@ async function connectEntry(entry) {
     startConnection({ protocol: full.protocol, host: full.host, port: full.port,
       username: full.username || '', password: full.password || '', name: full.name,
       entryId: full.protocol === 'ssh' ? full.id : null });
+    if (!$('address-page').hidden) minimizeAddressPage(); // al conectar, la libreta se minimiza sola
     loadEntries(); // refresca orden por último uso
   } catch (err) { setStatus(err.message, 'error'); }
 }
@@ -1022,13 +1023,13 @@ function openAddressPage() {
   renderAddressPage();
   $('ap-search').focus();
 }
-function closeAddressPage() {
+function minimizeAddressPage() {
   $('address-page').hidden = true;
   $('workspace').hidden = false;
   window.dispatchEvent(new Event('resize'));
 }
 $('address-page-btn').addEventListener('click', openAddressPage);
-$('ap-back').addEventListener('click', closeAddressPage);
+$('ap-back').addEventListener('click', minimizeAddressPage);
 $('ap-search').addEventListener('input', renderAddressPage);
 $('ap-new-group').addEventListener('click', () => openGroupDialog(null, null));
 $('ap-new-entry').addEventListener('click', () => openEntryDialog());
@@ -1176,7 +1177,7 @@ function renderEntryRow(entry) {
   connect.type = 'button';
   connect.className = 'ap-connect';
   connect.textContent = 'Conectar';
-  connect.addEventListener('click', () => { closeAddressPage(); connectEntry(entry); });
+  connect.addEventListener('click', () => { minimizeAddressPage(); connectEntry(entry); });
   const actions = document.createElement('div');
   actions.className = 'ap-entry-actions';
   actions.append(
