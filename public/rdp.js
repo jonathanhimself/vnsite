@@ -87,13 +87,22 @@ export function shouldPromptRdpCredentials({ mode, err, alreadyPrompted = false 
   return kind === 'nla-required' || kind === 'auth';
 }
 
-// Acepta «DOMINIO\usuario» en el campo usuario si no hay dominio aparte.
+// Acepta «DOMINIO\usuario», «.\usuario» (cuenta local, como mstsc) y
+// «usuario@dominio» (UPN) en el campo usuario si no hay dominio aparte.
+// El dominio «.» significa cuenta local del equipo destino: a CredSSP se le
+// pasa vacío, no el punto literal, que algunos servidores rechazan con
+// STATUS_LOGON_FAILURE aunque la contraseña sea buena.
 export function splitRdpUsername(username = '', domain = '') {
   const user = String(username || '').trim();
-  const dom = String(domain || '').trim();
+  let dom = String(domain || '').trim();
+  if (dom === '.') dom = '';
   if (!dom && user.includes('\\')) {
     const [d, ...rest] = user.split('\\');
-    return { username: rest.join('\\'), domain: d };
+    return { username: rest.join('\\'), domain: d === '.' ? '' : d };
+  }
+  if (!dom && user.includes('@')) {
+    const [u, ...rest] = user.split('@');
+    if (u && rest.join('@')) return { username: u, domain: rest.join('@') };
   }
   return { username: user, domain: dom };
 }

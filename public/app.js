@@ -2,7 +2,7 @@ import {
   WHATS_NEW_VERSION, shouldSendToRemote, shouldReceiveFromRemote,
   isPasteShortcut, extractRdpText, shouldShowWhatsNew,
 } from './clipboard.js';
-import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername } from './rdp.js';
+import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
 import { buildTree, groupOptions, groupPath } from './groups.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
@@ -676,7 +676,7 @@ function attachRdpInput(session) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
-function askRdpCredentials(session, presetUsername = '') {
+function askRdpCredentials(session, presetUsername = '', errorMsg = '') {
   return new Promise((resolve) => {
     const dlg = $('rdp-credentials-dialog');
     $('rdp-credentials-text').textContent =
@@ -685,6 +685,7 @@ function askRdpCredentials(session, presetUsername = '') {
     $('rdp-cred-username').value = presetUsername || '';
     $('rdp-cred-password').value = '';
     $('rdp-cred-domain').value = '';
+    $('rdp-credentials-error').textContent = errorMsg || '';
     const onClose = () => {
       dlg.removeEventListener('close', onClose);
       const password = $('rdp-cred-password').value;
@@ -795,28 +796,42 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     // Flujo Remmina/mstsc: sin credenciales y el servidor impone NLA →
     // pedirlas en diálogo y reintentar una vez, sin enseñar un error de
     // «PC desconectado». Cancelar cierra la pestaña limpio.
-    if (shouldPromptRdpCredentials({ mode: session.rdpAuthMode, err })) {
+    if (shouldPromptRdpCredentials({ mode: session.rdpAuthMode, err })
+        || classifyRdpError(err) === 'auth') {
       session.statusText = `${host}:${port} exige autenticación previa (NLA): introduce tus credenciales…`;
       session.statusKind = '';
       updateUI();
-      const creds = await askRdpCredentials(session, username);
-      if (session.closing) return;
-      if (!creds) { closeSession(session.id); return; }
-      session.username = creds.username;
-      session.statusText = `Conectando por RDP a ${host}:${port}…`;
-      updateUI();
-      try {
-        await attempt(creds.username, creds.password, creds.domain);
-        return;
-      } catch (retryErr) {
+      // Hasta 3 intentos desde el diálogo: si CredSSP rechaza
+      // (STATUS_LOGON_FAILURE), se vuelve a pedir con el error a la vista
+      // y la ayuda de formato, como Remmina, en vez de dejar la pestaña
+      // muerta. Cancelar cierra limpio.
+      let preset = username;
+      let lastError = classifyRdpError(err) === 'auth'
+        ? describeRdpError(err, { host, port, hasCredentials: true }) : '';
+      for (let i = 0; i < 3; i++) {
+        const creds = await askRdpCredentials(session, preset, lastError);
         if (session.closing) return;
-        session.connected = false;
-        session.statusText = describeRdpError(retryErr,
-          { host, port, hasCredentials: true });
-        session.statusKind = 'error';
+        if (!creds) { closeSession(session.id); return; }
+        preset = creds.username;
+        session.username = creds.username;
+        session.statusText = `Conectando por RDP a ${host}:${port}…`;
+        session.statusKind = '';
         updateUI();
-        return;
+        try {
+          await attempt(creds.username, creds.password, creds.domain);
+          return;
+        } catch (retryErr) {
+          if (session.closing) return;
+          lastError = describeRdpError(retryErr,
+            { host, port, hasCredentials: true });
+          if (classifyRdpError(retryErr) !== 'auth') break;
+        }
       }
+      session.connected = false;
+      session.statusText = lastError;
+      session.statusKind = 'error';
+      updateUI();
+      return;
     }
     session.connected = false;
     session.statusText = describeRdpError(err,

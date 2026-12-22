@@ -258,6 +258,10 @@
     <label>Dominio (opcional)
       <input id="rdp-cred-domain" type="text" autocomplete="off" placeholder="(opcional)">
     </label>
+    <p class="dialog-note">Cuenta local: «.\usuario» o el nombre exacto de la cuenta
+       (p. ej. administrador / Administrateur). Cuenta de dominio:
+       «DOMINIO\usuario» o «usuario@dominio».</p>
+    <p class="dialog-error" id="rdp-credentials-error" role="alert"></p>
     <p class="dialog-note">Solo se usan para esta conexión: no se guardan.</p>
     <div class="dialog-buttons">
       <button value="cancel" formnovalidate>Cancelar</button>

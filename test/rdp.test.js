@@ -100,3 +100,20 @@ test('IronError: kinds de auth/proxy y objeto sin detalle', () => {
     { mode: 'logon-screen', err: { kind: () => 2 } }), true);
   assert.doesNotMatch(describeRdpError({ kind: () => 0 }, ctx), /object Object/);
 });
+
+test('splitRdpUsername: cuenta local .\\usuario y UPN', () => {
+  assert.deepEqual(splitRdpUsername('.\\administrator', ''),
+    { username: 'administrator', domain: '' });
+  assert.deepEqual(splitRdpUsername('administrator', '.'),
+    { username: 'administrator', domain: '' });
+  assert.deepEqual(splitRdpUsername('jon@festina.com', ''),
+    { username: 'jon', domain: 'festina.com' });
+});
+
+test('selects oscuros para WebKitGTK: color-scheme y apariencia propia', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(css, /color-scheme:\s*dark/);
+  assert.match(css, /select\s*\{[^}]*appearance:\s*none/);
+  assert.match(css, /select option\s*\{[^}]*background-color:\s*#141c29/);
+});

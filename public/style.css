@@ -1,4 +1,18 @@
 * { box-sizing: border-box; }
+:root { color-scheme: dark; }
+/* Selects oscuros también en WebKitGTK (.deb), que si no los pinta blancos
+   con el valor invisible: sin apariencia nativa, chevron propio y opciones
+   oscuras. Vale para Protocolo, Grupo, Calidad y cualquier otro select. */
+select {
+  appearance: none; -webkit-appearance: none;
+  background-color: #0d1219; color: #eef2f8;
+  border: 1px solid #3a4c6b; border-radius: 6px;
+  padding: 8px 30px 8px 10px; font-size: 15px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23b9c6da' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+select option { background-color: #141c29; color: #eef2f8; }
+select:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
 body {
   margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   background: #10151d; color: #eef2f8; height: 100vh; display: flex; flex-direction: column;
@@ -65,7 +79,7 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
 .quality-label { flex-direction: row; align-items: center; }
 .quality-label select {
   background: #26344d; color: #eef2f8; border: 1px solid #3a4c6b;
-  border-radius: 6px; padding: 0 6px; font-size: 13.5px; cursor: pointer; width: 92px;
+  border-radius: 6px; padding: 0 26px 0 8px; font-size: 13.5px; cursor: pointer; width: 104px;
 }
 /* El estado puede ser un error largo (p. ej. NLA exigido): que se lea entero,
    en varias líneas si hace falta, nunca truncado con ellipsis. */
