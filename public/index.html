@@ -60,6 +60,9 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
     <button id="save-conn-btn" class="icon-btn" type="button" title="Guardar esta conexión en tu libreta" aria-label="Guardar esta conexión en tu libreta">★</button>
+    <button id="address-page-btn" type="button" title="Abrir la libreta de direcciones completa, con grupos">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      Libreta</button>
   </div>
   <span id="status" role="status">Sin conexión</span>
   <span class="toolbar-sep" aria-hidden="true"></span>
@@ -97,6 +100,30 @@
 </main>
 </div>
 </div>
+
+<section id="address-page" hidden aria-label="Libreta de direcciones">
+  <div class="ap-inner">
+    <div class="ap-head">
+      <button id="ap-back" type="button" title="Volver a las sesiones">← Sesiones</button>
+      <div class="ap-title">
+        <h1>Libreta de direcciones</h1>
+        <p id="ap-summary"></p>
+      </div>
+      <div class="ap-actions">
+        <button id="ap-new-group" type="button">+ Nuevo grupo</button>
+        <button id="ap-new-entry" type="button">+ Nuevo PC</button>
+      </div>
+    </div>
+    <input id="ap-search" type="search" placeholder="Buscar por nombre, IP, usuario o grupo…" autocomplete="off">
+    <div id="ap-tree"></div>
+    <div id="ap-empty" hidden>
+      <img class="logo-img ap-empty-logo" src="/vnsite-dark.svg" alt="">
+      <p>Tu libreta está vacía.</p>
+      <p>Crea un grupo —por ejemplo «Francia»— y dentro los subgrupos y PCs que quieras,
+         o añade un PC directamente con «+ Nuevo PC».</p>
+    </div>
+  </div>
+</section>
 
 <div id="login-overlay">
   <form id="login-form">
@@ -148,10 +175,32 @@
       </label>
       <label class="check" id="entry-clear-key-row" hidden><input id="entry-clear-key" type="checkbox"> Borrar la clave guardada</label>
     </div>
+    <label>Grupo
+      <select id="entry-group"></select>
+    </label>
     <label class="check"><input id="entry-favorite" type="checkbox"> Favorito</label>
     <p class="dialog-error" id="entry-error" role="alert"></p>
     <div class="dialog-buttons">
       <button type="button" id="entry-cancel">Cancelar</button>
+      <button type="submit">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="group-dialog">
+  <form id="group-form">
+    <h2 id="group-title">Nuevo grupo</h2>
+    <label>Nombre del grupo
+      <input id="group-name" type="text" placeholder="Ej.: Francia, marketing, contabilidad…" required>
+    </label>
+    <label>Dentro de
+      <select id="group-parent"></select>
+    </label>
+    <p class="dialog-note">Los grupos pueden anidarse sin límite: un grupo dentro de otro,
+       y otro dentro de ese, con los nombres que quieras.</p>
+    <p class="dialog-error" id="group-error" role="alert"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="group-cancel">Cancelar</button>
       <button type="submit">Guardar</button>
     </div>
   </form>
@@ -215,21 +264,19 @@
     <img class="logo-img whats-new-logo" src="/vnsite-dark.svg" alt="vnsite">
     <span class="whats-new-badge">Novedad</span>
   </div>
-  <h2 id="whats-new-title">Portapapeles compartido</h2>
-  <p class="whats-new-lead">Ahora puedes copiar y pegar texto entre tu equipo y el
-     equipo remoto, tanto en sesiones <strong>VNC</strong> como <strong>RDP</strong>.</p>
+  <h2 id="whats-new-title">Libreta con grupos</h2>
+  <p class="whats-new-lead">Tu libreta de ordenadores ahora tiene su propia página,
+     con <strong>grupos y subgrupos</strong> para organizarla como quieras.</p>
   <ul class="whats-new-list">
-    <li><strong>Pegar en el remoto:</strong> copia texto en tu equipo y pulsa
-        <kbd>Ctrl</kbd>+<kbd>V</kbd> dentro de la sesión, como siempre.</li>
-    <li><strong>Copiar desde el remoto:</strong> copia texto en el equipo remoto y
-        quedará listo para pegar en tu equipo. Si tu navegador no permite
-        escribirlo automáticamente, vnsite te lo mostrará para copiarlo con un clic.</li>
-    <li><strong>Tú decides:</strong> activa o desactiva el portapapeles compartido
-        con la casilla <strong>«Portapapeles»</strong> de la barra superior.
-        Tu elección se guarda en tu cuenta.</li>
+    <li><strong>Botón «Libreta»</strong> en la barra superior: abre la página completa
+        de la libreta, con buscador y vuelta a las sesiones en un clic.</li>
+    <li><strong>Grupos anidados sin límite:</strong> por ejemplo «Francia», dentro
+        «marketing», dentro «contabilidad»… con los nombres que quieras.</li>
+    <li><strong>Todo desde ahí:</strong> crear subgrupos y PCs dentro de un grupo,
+        renombrar, mover ordenadores entre grupos y conectar.</li>
   </ul>
-  <p class="dialog-note">Solo se comparte texto, solo mientras la casilla está activada,
-     y el contenido nunca se guarda ni se registra.</p>
+  <p class="dialog-note">La columna lateral sigue como siempre para conectar rápido,
+     y tus ordenadores actuales quedan intactos, sin grupo hasta que los muevas.</p>
   <div class="dialog-buttons">
     <button type="button" id="whats-new-close">Entendido</button>
   </div>

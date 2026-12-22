@@ -84,6 +84,33 @@ function validEntryInput(b) {
            favorite: b.favorite ? 1 : 0 };
 }
 
+// Grupo de una entrada: undefined = conservar el actual; null/''/0 = sin
+// grupo; un id debe ser un grupo del propio usuario (aislamiento).
+function groupIdFrom(b, userId, existing) {
+  if (b.groupId === undefined) return existing ? (existing.group_id ?? null) : null;
+  if (b.groupId === null || b.groupId === '' || b.groupId === 0) return null;
+  const id = Number(b.groupId);
+  if (!Number.isInteger(id) || id < 1 || !q.groupById(id, userId)) return undefined;
+  return id;
+}
+function parentIdFrom(b, userId) {
+  if (b.parentId === undefined || b.parentId === null || b.parentId === '' || b.parentId === 0) return null;
+  const id = Number(b.parentId);
+  if (!Number.isInteger(id) || id < 1 || !q.groupById(id, userId)) return undefined;
+  return id;
+}
+// ¿Poner el grupo id bajo parentId crearía un ciclo? (él mismo o un
+// descendiente suyo como padre).
+function groupCycle(userId, id, parentId) {
+  let cur = parentId;
+  while (cur) {
+    if (cur === id) return true;
+    const row = q.groupById(cur, userId);
+    cur = row ? row.parent_id : null;
+  }
+  return false;
+}
+
 function keyEncFrom(b, existing) {
   if (b.sshKey) return encryptSecret(JSON.stringify({ key: String(b.sshKey), passphrase: String(b.sshPassphrase || '') }));
   if (b.clearKey) return null;
@@ -139,13 +166,15 @@ async function handleApi(req, res, url) {
       return json(res, 200, { ok: true });
     }
     if (route === 'GET /api/entries') {
-      return json(res, 200, { entries: q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite, hasPassword: !!e.has_password, hasKey: !!e.has_key })) });
+      return json(res, 200, { entries: q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite, hasPassword: !!e.has_password, hasKey: !!e.has_key, groupId: e.group_id ?? null })) });
     }
     if (route === 'POST /api/entries') {
       const b = await readJson(req);
       const e = validEntryInput(b);
       if (!e) return json(res, 400, { error: 'Datos de la entrada no válidos' });
-      const info = q.createEntry({ ...e, user_id: user.id,
+      const group_id = groupIdFrom(b, user.id, null);
+      if (group_id === undefined) return json(res, 400, { error: 'Grupo no válido' });
+      const info = q.createEntry({ ...e, user_id: user.id, group_id,
         password_enc: b.password ? encryptSecret(String(b.password)) : null,
         ssh_key_enc: keyEncFrom(b, null) });
       return json(res, 201, { id: Number(info.lastInsertRowid) });
@@ -164,7 +193,7 @@ async function handleApi(req, res, url) {
         const isSsh = existing.protocol === 'ssh';
         return json(res, 200, { entry: { id, name: existing.name, protocol: existing.protocol,
           host: existing.host, port: existing.port, username: existing.username,
-          hasPassword: !!existing.password_enc, hasKey: !!existing.ssh_key_enc,
+          hasPassword: !!existing.password_enc, hasKey: !!existing.ssh_key_enc, groupId: existing.group_id ?? null,
           password: isSsh ? '' : decryptSecret(existing.password_enc) } });
       }
       if (req.method === 'PUT') {
@@ -174,10 +203,44 @@ async function handleApi(req, res, url) {
         let password_enc = existing.password_enc;
         if (b.password) password_enc = encryptSecret(String(b.password));
         else if (b.clearPassword) password_enc = null;
-        q.updateEntry({ ...e, id, user_id: user.id, password_enc, ssh_key_enc: keyEncFrom(b, existing) });
+        const group_id = groupIdFrom(b, user.id, existing);
+        if (group_id === undefined) return json(res, 400, { error: 'Grupo no válido' });
+        q.updateEntry({ ...e, id, user_id: user.id, group_id, password_enc, ssh_key_enc: keyEncFrom(b, existing) });
         return json(res, 200, { ok: true });
       }
       if (req.method === 'DELETE') { q.deleteEntry(id, user.id); return json(res, 200, { ok: true }); }
+    }
+    if (route === 'GET /api/groups') {
+      return json(res, 200, { groups: q.listGroups(user.id).map((g) => ({
+        id: g.id, name: g.name, parentId: g.parent_id ?? null, sortOrder: g.sort_order })) });
+    }
+    if (route === 'POST /api/groups') {
+      const b = await readJson(req);
+      const name = cleanStr(b.name, 120);
+      const parent_id = parentIdFrom(b, user.id);
+      if (!name) return json(res, 400, { error: 'El grupo necesita un nombre' });
+      if (parent_id === undefined) return json(res, 400, { error: 'Grupo padre no válido' });
+      const info = q.createGroup({ user_id: user.id, name, parent_id });
+      return json(res, 201, { id: Number(info.lastInsertRowid) });
+    }
+    const groupMatch = url.pathname.match(/^\/api\/groups\/(\d+)$/);
+    if (groupMatch) {
+      const id = Number(groupMatch[1]);
+      const existing = q.groupById(id, user.id);
+      if (!existing) return json(res, 404, { error: 'Grupo no encontrado' });
+      if (req.method === 'PUT') {
+        const b = await readJson(req);
+        const name = b.name === undefined ? existing.name : cleanStr(b.name, 120);
+        const parent_id = b.parentId === undefined ? (existing.parent_id ?? null) : parentIdFrom(b, user.id);
+        if (!name) return json(res, 400, { error: 'El grupo necesita un nombre' });
+        if (parent_id === undefined) return json(res, 400, { error: 'Grupo padre no válido' });
+        if (groupCycle(user.id, id, parent_id)) {
+          return json(res, 400, { error: 'Un grupo no puede estar dentro de sí mismo ni de uno de sus subgrupos' });
+        }
+        q.updateGroup({ id, user_id: user.id, name, parent_id });
+        return json(res, 200, { ok: true });
+      }
+      if (req.method === 'DELETE') { q.deleteGroup(id, user.id); return json(res, 200, { ok: true }); }
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (user.role !== 'admin') return json(res, 403, { error: 'Solo administradores' });
