@@ -40,15 +40,23 @@ monousuario.
 
 ### Importar y exportar la libreta (JSON)
 
-En la cabecera del panel de la libreta, **⬆ Exportar** descarga la libreta
+En la cabecera del panel de la libreta, **⬆ Exportar** guarda la libreta
 completa (grupos, subgrupos y ordenadores) en un archivo JSON versionado
-(`format: "vnsite-address-book"`, `version: 1`), y **⬇ Importar** la carga
+(`format: "vnsite-address-book"`, `version: 1`) eligiendo carpeta y nombre
+donde el navegador lo permite (`showSaveFilePicker`; en la app GTK, diálogo
+nativo de guardar; si no, descarga normal), y **⬇ Importar** la carga
 desde un archivo así, fusionándola con la libreta actual sin borrar nada:
 los grupos cuya ruta ya existe se reutilizan y los ordenadores duplicados
-se saltan, con un resumen al terminar. Las contraseñas y claves SSH
-guardadas **no** viajan en el archivo (solo se marca `hasPassword` /
-`hasSshKey`): al importar en otro sitio hay que volver a introducirlas.
-Sirve para llevar la libreta entre la web y la app de escritorio.
+se saltan, con un resumen al terminar.
+
+Por defecto las contraseñas y claves SSH guardadas **no** viajan en el
+archivo (solo se marca `hasPassword` / `hasSshKey`). Si marcas
+«Incluir contraseñas y claves SSH», el archivo va cifrado con una frase de
+paso que solo tú conoces (`version: 2`, AES-256-GCM con clave derivada por
+PBKDF2-HMAC-SHA256, 600.000 iteraciones): sin esa frase no se puede leer
+ni importar, y al importarlo las contraseñas quedan guardadas cifradas en
+destino como las demás. Sirve para llevar la libreta entre la web y la app
+de escritorio.
 
 ## Ejecutar
 

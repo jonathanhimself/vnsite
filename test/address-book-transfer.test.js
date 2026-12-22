@@ -6,7 +6,12 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import {
   buildExport, parseImport, mergeImport, AddressBookImportError,
+  encryptExport, decryptExport, isEncryptedExport,
 } from '../address-book-transfer.js';
+import {
+  encryptAddressBook, decryptAddressBook, isEncryptedExport as isEncryptedClient,
+  saveTextFile,
+} from '../public/address-book-crypto.js';
 
 const G = [
   { id: 1, name: 'Francia', parentId: null },
@@ -172,4 +177,157 @@ test('UI: botones Importar y Exportar con flecha en la cabecera del panel', () =
   assert.ok(panel.includes('id="ap-import-file"'));
   assert.ok(app.includes("api('/api/address-book/export')"));
   assert.ok(app.includes("api('/api/address-book/import'"));
+  assert.ok(html.includes('id="export-dialog"') && html.includes('id="export-secrets"'));
+  assert.ok(html.includes('Incluir contraseñas'));
+  assert.ok(html.includes('id="import-passphrase-dialog"'));
+  assert.ok(app.includes('pickSaveHandle') && app.includes('encryptAddressBook'));
+  const gtk = fs.readFileSync(path.join(root, 'gtk/vnsite_gtk.py'), 'utf8');
+  assert.ok(gtk.includes('download-started') && gtk.includes('FileChooserNative'));
+});
+
+const SECRET_E = [
+  { id: 10, name: 'PC Ana', protocol: 'rdp', host: '10.0.0.1', port: 3389, username: 'ana', favorite: 1, password: 'clave-ana-que-no-debe-verse', groupId: 3 },
+  { id: 11, name: 'web-1', protocol: 'ssh', host: '192.168.8.23', port: 22, username: 'root', favorite: 0, sshKey: '-----BEGIN OPENSSH PRIVATE KEY-----falsa', sshPassphrase: 'frase-clave-ssh', groupId: 4 },
+  { id: 12, name: 'Suelto', protocol: 'vnc', host: '10.0.0.9', port: 5900, username: '', favorite: 0, groupId: null },
+];
+
+test('cifrado cliente: ida y vuelta con subgrupos y sin secretos en claro', async () => {
+  const plain = buildExport(G, SECRET_E, '2026-12-22T23:00:00.000Z', { includeSecrets: true });
+  const envelope = await encryptAddressBook(plain, 'frase de paso larga');
+  assert.equal(envelope.encrypted, true);
+  assert.equal(envelope.version, 2);
+  assert.equal(envelope.encryption.algorithm, 'AES-GCM');
+  assert.equal(envelope.encryption.iterations, 600000);
+  assert.ok(isEncryptedClient(envelope) && isEncryptedExport(envelope));
+  const text = JSON.stringify(envelope);
+  assert.ok(!text.includes('clave-ana-que-no-debe-verse'));
+  assert.ok(!text.includes('OPENSSH PRIVATE KEY'));
+  assert.ok(!text.includes('frase-clave-ssh'));
+  assert.ok(!text.includes('PC Ana'), 'ni los nombres se ven en el sobre');
+
+  const back = await decryptAddressBook(envelope, 'frase de paso larga');
+  const parsed = parseImport(back);
+  const ana = parsed.groups[0].groups[0].groups[0].entries[0];
+  assert.equal(ana.name, 'PC Ana');
+  assert.equal(ana.password, 'clave-ana-que-no-debe-verse');
+  const web = parsed.groups.find((g) => g.name === 'Homelab').entries[0];
+  assert.ok(web.sshKey.includes('OPENSSH'));
+  assert.equal(web.sshPassphrase, 'frase-clave-ssh');
+});
+
+test('cifrado: frase incorrecta, cliente y servidor, error claro', async () => {
+  const plain = buildExport(G, SECRET_E, undefined, { includeSecrets: true });
+  const envelope = await encryptAddressBook(plain, 'la buena frase');
+  await assert.rejects(() => decryptAddressBook(envelope, 'la mala frase'),
+    /Frase de paso incorrecta/);
+  assert.throws(() => decryptExport(envelope, 'la mala frase'),
+    /Frase de paso incorrecta/);
+  // Compatibilidad cruzada: sobre del servidor, descifrado en cliente.
+  const serverEnvelope = encryptExport(plain, 'frase del servidor');
+  assert.ok(!JSON.stringify(serverEnvelope).includes('clave-ana-que-no-debe-verse'));
+  const back = await decryptAddressBook(serverEnvelope, 'frase del servidor');
+  assert.equal(back.secretsIncluded, true);
+  const back2 = decryptExport(envelope, 'la buena frase');
+  assert.equal(back2.secretsIncluded, true);
+});
+
+test('compatibilidad v1: sin cifrar sigue igual y los secretos en claro se ignoran', () => {
+  const v1 = buildExport(G, E);
+  assert.equal(v1.version, 1);
+  assert.ok(!('secretsIncluded' in v1));
+  const parsed = parseImport({
+    format: 'vnsite-address-book', version: 1,
+    entries: [{ name: 'X', protocol: 'vnc', host: '10.0.0.1', port: 5900, password: 'en-claro' }],
+  });
+  assert.ok(!('password' in parsed.entries[0]), 'secreto en claro ignorado');
+});
+
+test('guardar eligiendo carpeta: selector simulado y descarga de respaldo', async () => {
+  const written = [];
+  const envPicker = {
+    showSaveFilePicker: async (opts) => {
+      assert.equal(opts.suggestedName, 'libreta.json');
+      return {
+        name: 'libreta.json',
+        createWritable: async () => ({
+          write: async (text) => written.push(text),
+          close: async () => {},
+          abort: async () => {},
+        }),
+      };
+    },
+  };
+  assert.equal(await saveTextFile('{"a":1}', 'libreta.json', envPicker), 'picker');
+  assert.deepEqual(written, ['{"a":1}']);
+
+  let clicked = false;
+  const envDownload = {
+    Blob: class { constructor(parts) { this.parts = parts; } },
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} },
+    document: {
+      createElement: () => ({ click() { clicked = true; }, remove() {} }),
+      body: { appendChild() {} },
+    },
+  };
+  assert.equal(await saveTextFile('{}', 'libreta.json', envDownload), 'download');
+  assert.ok(clicked);
+});
+
+test('API: exportar cifrado e importar con frase; frase mala no toca nada', async () => {
+  const portA = 18763;
+  const portB = 18764;
+  const a = startServer(portA);
+  const b = startServer(portB);
+  try {
+    await waitHealth(portA, a);
+    await waitHealth(portB, b);
+    const fr = await call(portA, 'POST', '/api/groups', { name: 'Francia' });
+    const ct = await call(portA, 'POST', '/api/groups', { name: 'contabilidad', parentId: fr.data.id });
+    await call(portA, 'POST', '/api/entries', {
+      name: 'PC Ana', protocol: 'rdp', host: '10.0.0.1', port: 3389,
+      username: 'ana', password: 'secreto-cifrado-123', groupId: ct.data.id,
+    });
+
+    // Cifrado en el servidor (respaldo sin WebCrypto).
+    const exported = await call(portA, 'POST', '/api/address-book/export',
+      { includeSecrets: true, passphrase: 'frase de paso buena' });
+    assert.equal(exported.status, 200);
+    assert.equal(exported.data.encrypted, true);
+    assert.ok(!JSON.stringify(exported.data).includes('secreto-cifrado-123'));
+
+    // Sin frase: el servidor pide la frase y no importa nada.
+    const noPass = await call(portB, 'POST', '/api/address-book/import', exported.data);
+    assert.equal(noPass.status, 400);
+    assert.match(noPass.data.error, /frase de paso/);
+    // Frase incorrecta: error claro y libreta intacta.
+    const badPass = await call(portB, 'POST', '/api/address-book/import',
+      { data: exported.data, passphrase: 'frase equivocada' });
+    assert.equal(badPass.status, 400);
+    assert.match(badPass.data.error, /Frase de paso incorrecta/);
+    assert.equal((await call(portB, 'GET', '/api/entries')).data.entries.length, 0);
+
+    // Frase buena: entra con contraseña guardada.
+    const ok = await call(portB, 'POST', '/api/address-book/import',
+      { data: exported.data, passphrase: 'frase de paso buena' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.data.entriesImported, 1);
+    const entriesB = (await call(portB, 'GET', '/api/entries')).data.entries;
+    assert.equal(entriesB[0].hasPassword, true, 'la contraseña importada queda guardada');
+    // Y al conectar, B entrega la contraseña original a su dueño.
+    const connect = await call(portB, 'POST', `/api/entries/${entriesB[0].id}/connect`, {});
+    assert.equal(connect.data.entry.password, 'secreto-cifrado-123');
+
+    // Camino cliente: A entrega con secretos a su dueño, el cliente
+    // cifra y B importa ya descifrado.
+    const plain = await call(portA, 'POST', '/api/address-book/export', { includeSecrets: true });
+    assert.equal(plain.data.secretsIncluded, true);
+    const envelope = await encryptAddressBook(plain.data, 'otra frase larga');
+    const decrypted = await decryptAddressBook(envelope, 'otra frase larga');
+    const again = await call(portB, 'POST', '/api/address-book/import', decrypted);
+    assert.equal(again.status, 200);
+    assert.equal(again.data.entriesSkipped, 1, 'duplicado saltado, sin pisar la contraseña');
+  } finally {
+    a.kill();
+    b.kill();
+  }
 });

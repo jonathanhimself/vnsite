@@ -126,9 +126,14 @@ class VnSiteApp(Gtk.Application):
                 pass
         webview.connect("permission-request", self.on_permission)
         webview.connect("decide-policy", self.on_decide_policy)
+        # Descargas (exportar la libreta): diálogo nativo para elegir
+        # carpeta y nombre, como en el navegador con showSaveFilePicker.
+        webview.connect("download-started", self.on_download_started)
         webview.load_uri(f"http://127.0.0.1:{self.port}/")
 
+        self.window = None
         win = Gtk.ApplicationWindow(application=self, title="vnsite")
+        self.window = win
         win.set_default_size(1280, 800)
         win.set_icon_name("vnsite")
         win.set_child(webview)
@@ -149,6 +154,38 @@ class VnSiteApp(Gtk.Application):
                 decision.ignore()
                 return True
         return False
+
+    def on_download_started(self, _view, download):
+        download.connect("decide-destination", self.on_download_destination)
+
+    def on_download_destination(self, download, suggested_filename):
+        chooser = Gtk.FileChooserNative(
+            title="Guardar libreta de vnsite",
+            transient_for=self.window,
+            action=Gtk.FileChooserAction.SAVE,
+            accept_label="Guardar",
+            cancel_label="Cancelar")
+        if suggested_filename:
+            chooser.set_current_name(suggested_filename)
+        json_filter = Gtk.FileFilter()
+        json_filter.set_name("Libreta de vnsite (JSON)")
+        json_filter.add_mime_type("application/json")
+        json_filter.add_pattern("*.json")
+        chooser.add_filter(json_filter)
+
+        def on_response(dialog, response):
+            if response == Gtk.ResponseType.ACCEPT:
+                file = dialog.get_file()
+                if file is not None:
+                    download.set_destination(file.get_uri())
+                    dialog.destroy()
+                    return
+            download.cancel()
+            dialog.destroy()
+
+        chooser.connect("response", on_response)
+        chooser.show()
+        return True
 
     def do_shutdown(self):
         self.stop_backend()

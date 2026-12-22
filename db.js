@@ -212,6 +212,9 @@ export const q = {
       FROM entries WHERE user_id=?
       ORDER BY favorite DESC, last_used_at IS NULL, last_used_at DESC, name COLLATE NOCASE`).all(uid),
   entryById: (id, uid) => db.prepare('SELECT * FROM entries WHERE id=? AND user_id=?').get(id, uid),
+  // Solo para la exportación cifrada con frase de paso: incluye los
+  // secretos cifrados en reposo, que el servidor descifra en memoria.
+  listEntriesFull: (uid) => db.prepare('SELECT * FROM entries WHERE user_id=?').all(uid),
   createEntry: (e) => db.prepare(`INSERT INTO entries(user_id,name,protocol,host,port,username,password_enc,ssh_key_enc,favorite,group_id)
       VALUES(?,?,?,?,?,?,?,?,?,?)`).run(e.user_id, e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite, e.group_id ?? null),
   updateEntry: (e) => db.prepare(`UPDATE entries SET name=?,protocol=?,host=?,port=?,username=?,password_enc=?,ssh_key_enc=?,favorite=?,group_id=?,updated_at=datetime('now')

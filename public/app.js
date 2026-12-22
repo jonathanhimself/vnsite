@@ -4,6 +4,10 @@ import {
 } from './clipboard.js';
 import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
 import { buildTree, groupOptions, groupPath } from './groups.js';
+import {
+  isEncryptedExport, hasWebCrypto, encryptAddressBook, decryptAddressBook,
+  pickSaveHandle, writeToHandle, downloadText,
+} from './address-book-crypto.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
 async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
@@ -1153,29 +1157,122 @@ $('ap-new-group').addEventListener('click', () => openGroupDialog(null, null));
 $('ap-new-entry').addEventListener('click', () => openEntryDialog());
 
 // ---------- Importar / exportar la libreta en JSON ----------
-// El archivo lleva grupos, subgrupos y ordenadores, pero nunca las
-// contraseñas ni claves guardadas (solo se marca que las había).
+// El archivo lleva grupos, subgrupos y ordenadores. Las contraseñas solo
+// viajan si el usuario lo pide y dentro de un sobre cifrado con su frase
+// de paso (AES-GCM + PBKDF2; ver address-book-crypto.js). Al exportar se
+// elige carpeta con showSaveFilePicker donde exista; si no, descarga
+// normal (en la app GTK la intercepta el diálogo nativo de guardar).
 function transferStatus(text, isError = false) {
   const el = $('ap-transfer-status');
   el.textContent = text;
   el.classList.toggle('error', isError);
   el.hidden = !text;
 }
-$('ap-export').addEventListener('click', async () => {
+
+function clearExportPassphrases() {
+  $('export-passphrase').value = '';
+  $('export-passphrase-2').value = '';
+}
+$('ap-export').addEventListener('click', () => {
   transferStatus('');
-  try {
-    const data = await api('/api/address-book/export');
-    const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `vnsite-libreta-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    transferStatus('Libreta exportada a JSON. Las contraseñas guardadas no se incluyen en el archivo: al importarla en otro sitio habrá que volver a introducirlas.');
-  } catch (err) { transferStatus(`No se pudo exportar: ${err.message}`, true); }
+  $('export-error').textContent = '';
+  $('export-secrets').checked = false;
+  $('export-passphrase-block').hidden = true;
+  $('export-plain-note').hidden = false;
+  clearExportPassphrases();
+  $('export-dialog').showModal();
 });
+$('export-secrets').addEventListener('change', (e) => {
+  $('export-passphrase-block').hidden = !e.target.checked;
+  $('export-plain-note').hidden = e.target.checked;
+  if (e.target.checked) $('export-passphrase').focus();
+});
+$('export-cancel').addEventListener('click', () => {
+  clearExportPassphrases();
+  $('export-dialog').close();
+});
+$('export-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const includeSecrets = $('export-secrets').checked;
+  const passphrase = $('export-passphrase').value;
+  const errorEl = $('export-error');
+  if (includeSecrets && passphrase.length < 8) {
+    errorEl.textContent = 'La frase de paso debe tener al menos 8 caracteres.';
+    return;
+  }
+  if (includeSecrets && passphrase !== $('export-passphrase-2').value) {
+    errorEl.textContent = 'Las dos frases de paso no coinciden.';
+    return;
+  }
+  $('export-dialog').close();
+  clearExportPassphrases();
+  const filename = `vnsite-libreta-${new Date().toISOString().slice(0, 10)}.json`;
+  let handle = null;
+  try {
+    // Elegir carpeta justo tras el clic, antes de esperas (activación).
+    handle = await pickSaveHandle(filename);
+  } catch (err) {
+    if (err.name === 'AbortError') { transferStatus('Exportación cancelada.'); return; }
+    handle = null; // sin selector utilizable: descarga normal
+  }
+  try {
+    let data;
+    if (!includeSecrets) {
+      data = await api('/api/address-book/export');
+    } else if (hasWebCrypto()) {
+      // Cifrado en el cliente: la frase nunca sale del navegador.
+      const plain = await api('/api/address-book/export',
+        { method: 'POST', body: { includeSecrets: true } });
+      data = await encryptAddressBook(plain, passphrase);
+    } else {
+      // Sin WebCrypto (HTTP en IP interna): cifra el propio servidor.
+      data = await api('/api/address-book/export',
+        { method: 'POST', body: { includeSecrets: true, passphrase } });
+    }
+    const text = JSON.stringify(data, null, 2) + '\n';
+    let where;
+    if (handle) {
+      await writeToHandle(handle, text);
+      where = `en «${handle.name}», en la carpeta que elegiste`;
+    } else {
+      downloadText(text, filename);
+      where = 'descargada; si no te ha preguntado la carpeta, está en tu carpeta de descargas';
+    }
+    transferStatus(includeSecrets
+      ? `Libreta exportada cifrada con tu frase de paso, ${where}. Sin esa frase no se puede importar.`
+      : `Libreta exportada a JSON, ${where}. Las contraseñas guardadas no se incluyen en el archivo: al importarla en otro sitio habrá que volver a introducirlas.`);
+  } catch (err) {
+    if (handle?.remove) { try { await handle.remove(); } catch { /* archivo vacío */ } }
+    transferStatus(`No se pudo exportar: ${err.message}`, true);
+  }
+});
+
+// Pide la frase de paso de un archivo cifrado; null si cancela.
+function askImportPassphrase() {
+  return new Promise((resolve) => {
+    const dlg = $('import-passphrase-dialog');
+    $('import-passphrase').value = '';
+    $('import-passphrase-error').textContent = '';
+    const done = (value) => {
+      $('import-passphrase').value = '';
+      dlg.close();
+      resolve(value);
+    };
+    $('import-passphrase-cancel').onclick = () => done(null);
+    $('import-passphrase-form').onsubmit = (e) => {
+      e.preventDefault();
+      const value = $('import-passphrase').value;
+      if (!value) {
+        $('import-passphrase-error').textContent = 'Introduce la frase de paso.';
+        return;
+      }
+      done(value);
+    };
+    dlg.showModal();
+    $('import-passphrase').focus();
+  });
+}
+
 $('ap-import').addEventListener('click', () => $('ap-import-file').click());
 $('ap-import-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -1185,8 +1282,19 @@ $('ap-import-file').addEventListener('change', async (e) => {
   let data;
   try { data = JSON.parse(await file.text()); }
   catch { transferStatus('Ese archivo no es un JSON válido; no se ha importado nada.', true); return; }
+  let body = data;
+  if (isEncryptedExport(data)) {
+    const passphrase = await askImportPassphrase();
+    if (passphrase === null) { transferStatus('Importación cancelada.'); return; }
+    if (hasWebCrypto()) {
+      try { body = await decryptAddressBook(data, passphrase); }
+      catch (err) { transferStatus(err.message, true); return; }
+    } else {
+      body = { data, passphrase }; // descifra el servidor
+    }
+  }
   try {
-    const r = await api('/api/address-book/import', { method: 'POST', body: data });
+    const r = await api('/api/address-book/import', { method: 'POST', body });
     await loadEntries();
     const parts = [`${r.entriesImported} ${r.entriesImported === 1 ? 'ordenador importado' : 'ordenadores importados'}`];
     if (r.groupsCreated) parts.push(`${r.groupsCreated} ${r.groupsCreated === 1 ? 'grupo nuevo' : 'grupos nuevos'}`);

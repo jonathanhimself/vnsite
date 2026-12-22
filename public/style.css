@@ -440,6 +440,10 @@ dialog textarea {
 .ap-empty-logo { height: 54px; margin: 0 auto 16px; opacity: .9; }
 .ap-no-results { text-align: center; color: #93a5c0; padding: 36px 20px; font-size: 15px; }
 #group-dialog { width: min(94vw, 440px); }
+#export-dialog, #import-passphrase-dialog { width: min(94vw, 460px); }
+#export-dialog .check { white-space: normal; align-items: flex-start; margin-top: 14px; line-height: 1.45; }
+#export-dialog .check input { accent-color: #1f6feb; width: 16px; height: 16px; margin-top: 2px; flex: none; }
+#export-dialog .dialog-note { margin-top: 10px; }
 #group-form select, #entry-form select {
   background: #0d1219; color: #eef2f8; border: 1px solid #3a4c6b;
   border-radius: 6px; padding: 8px 10px; font-size: 15px; width: 100%;
