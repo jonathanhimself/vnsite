@@ -6,7 +6,8 @@ import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUser
 import { buildTree, groupOptions, groupPath } from './groups.js';
 import {
   isEncryptedExport, hasWebCrypto, encryptAddressBook, decryptAddressBook,
-  pickSaveHandle, writeToHandle, downloadText,
+  pickSaveHandle, writeToHandle, downloadText, hasNativeSave,
+  saveViaNative, saveCapability,
 } from './address-book-crypto.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
@@ -1180,6 +1181,14 @@ $('ap-export').addEventListener('click', () => {
   $('export-passphrase-block').hidden = true;
   $('export-plain-note').hidden = false;
   clearExportPassphrases();
+  // Avisar antes de exportar si aquí no se podrá elegir carpeta: en
+  // HTTP sobre IP interna no hay showSaveFilePicker (no es contexto
+  // seguro) y el archivo irá a la carpeta de descargas.
+  $('export-save-note').textContent = saveCapability() === 'download'
+    ? 'Ojo: en este navegador/origen no se puede elegir la carpeta '
+      + '(hace falta HTTPS, localhost o la app de escritorio), así que '
+      + 'el JSON se descargará en tu carpeta de descargas.'
+    : 'Podrás elegir la carpeta y el nombre del archivo.';
   $('export-dialog').showModal();
 });
 $('export-secrets').addEventListener('change', (e) => {
@@ -1207,13 +1216,19 @@ $('export-form').addEventListener('submit', async (e) => {
   $('export-dialog').close();
   clearExportPassphrases();
   const filename = `vnsite-libreta-${new Date().toISOString().slice(0, 10)}.json`;
+  const nativeSave = hasNativeSave();
   let handle = null;
-  try {
-    // Elegir carpeta justo tras el clic, antes de esperas (activación).
-    handle = await pickSaveHandle(filename);
-  } catch (err) {
-    if (err.name === 'AbortError') { transferStatus('Exportación cancelada.'); return; }
-    handle = null; // sin selector utilizable: descarga normal
+  let pickerFailed = false;
+  if (!nativeSave) {
+    try {
+      // Elegir carpeta justo tras el clic, antes de esperas (activación
+      // del usuario): pedirla después de cifrar puede perder el gesto.
+      handle = await pickSaveHandle(filename);
+    } catch (err) {
+      if (err.name === 'AbortError') { transferStatus('Exportación cancelada.'); return; }
+      handle = null; // sin selector utilizable: descarga normal avisando
+      pickerFailed = true;
+    }
   }
   try {
     let data;
@@ -1231,18 +1246,25 @@ $('export-form').addEventListener('submit', async (e) => {
     }
     const text = JSON.stringify(data, null, 2) + '\n';
     let where;
-    if (handle) {
+    if (nativeSave) {
+      const saved = await saveViaNative(text, filename);
+      where = `en «${saved.name || filename}», en la carpeta que elegiste`;
+    } else if (handle) {
       await writeToHandle(handle, text);
       where = `en «${handle.name}», en la carpeta que elegiste`;
     } else {
       downloadText(text, filename);
-      where = 'descargada; si no te ha preguntado la carpeta, está en tu carpeta de descargas';
+      where = `en tu carpeta de descargas como «${filename}» `
+        + '(aquí no se puede elegir carpeta: hace falta HTTPS, '
+        + 'localhost o la app de escritorio'
+        + (pickerFailed ? '; el selector del navegador falló' : '') + ')';
     }
     transferStatus(includeSecrets
       ? `Libreta exportada cifrada con tu frase de paso, ${where}. Sin esa frase no se puede importar.`
       : `Libreta exportada a JSON, ${where}. Las contraseñas guardadas no se incluyen en el archivo: al importarla en otro sitio habrá que volver a introducirlas.`);
   } catch (err) {
     if (handle?.remove) { try { await handle.remove(); } catch { /* archivo vacío */ } }
+    if (err.name === 'AbortError') { transferStatus('Exportación cancelada.'); return; }
     transferStatus(`No se pudo exportar: ${err.message}`, true);
   }
 });

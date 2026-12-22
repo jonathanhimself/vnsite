@@ -90,10 +90,51 @@ export async function decryptAddressBook(envelope, passphrase, env = globalThis)
 }
 
 // ---------- Guardar eligiendo carpeta ----------
-// Con File System Access API (Chrome/Edge en contexto seguro) el usuario
-// elige carpeta y nombre. Sin ella se descarga como siempre: en la app
-// GTK la descarga la intercepta el diálogo nativo de guardar, y en el
-// resto de navegadores manda su configuración de descargas.
+// Tres caminos, en orden:
+// 1. App GTK: puente JS->Python (window.webkit.messageHandlers) que abre
+//    siempre el diálogo nativo de guardar. No dependemos de que la
+//    descarga de un blob dispare download-started en WebKitGTK, que es
+//    justo lo que fallaba: el clic en el enlace blob ni llegaba ahí.
+// 2. Web con File System Access API (Chrome/Edge en contexto seguro):
+//    showSaveFilePicker. En HTTP sobre IP interna no existe, porque no
+//    es contexto seguro, y tampoco en Firefox/Safari.
+// 3. Descarga normal a la carpeta de descargas, avisando de ello.
+
+export function hasNativeSave(env = globalThis) {
+  return typeof env.webkit?.messageHandlers?.vnsiteSaveFile?.postMessage === 'function';
+}
+
+export function saveCapability(env = globalThis) {
+  if (hasNativeSave(env)) return 'native';
+  if (typeof env.showSaveFilePicker === 'function') return 'picker';
+  return 'download';
+}
+
+// Pide a la app GTK que abra su diálogo de guardar y escriba el archivo.
+// Resuelve con {status:'saved', name} y rechaza con AbortError si el
+// usuario cancela el diálogo nativo.
+export function saveViaNative(text, filename, env = globalThis) {
+  return new Promise((resolve, reject) => {
+    const onResult = (event) => {
+      env.removeEventListener('vnsite-save-result', onResult);
+      const detail = event.detail || {};
+      if (detail.status === 'saved') resolve(detail);
+      else if (detail.status === 'cancelled') {
+        const err = new Error('Exportación cancelada');
+        err.name = 'AbortError';
+        reject(err);
+      } else reject(new Error(detail.message || 'No se pudo guardar el archivo'));
+    };
+    env.addEventListener('vnsite-save-result', onResult);
+    try {
+      env.webkit.messageHandlers.vnsiteSaveFile.postMessage(
+        JSON.stringify({ filename, text }));
+    } catch (err) {
+      env.removeEventListener('vnsite-save-result', onResult);
+      reject(err);
+    }
+  });
+}
 
 // Abre el selector si existe. Devuelve el handle, null si no hay API, y
 // lanza AbortError si el usuario cancela. Conviene llamarlo justo tras
@@ -128,9 +169,13 @@ export function downloadText(text, filename, env = globalThis) {
   setTimeout(() => env.URL.revokeObjectURL(a.href), 5000);
 }
 
-// Guardado completo en un paso: 'picker' si eligió carpeta, 'download'
-// si fue descarga normal.
+// Guardado completo en un paso: 'native' en la app GTK, 'picker' si
+// eligió carpeta en la web, 'download' si fue descarga normal.
 export async function saveTextFile(text, filename, env = globalThis) {
+  if (hasNativeSave(env)) {
+    await saveViaNative(text, filename, env);
+    return 'native';
+  }
   const handle = await pickSaveHandle(filename, env);
   if (handle) {
     await writeToHandle(handle, text);

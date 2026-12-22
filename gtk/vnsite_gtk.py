@@ -10,6 +10,7 @@ portapapeles se reutilizan tal cual, sin duplicar lógica en nativo.
 Datos del usuario: ~/.local/share/vnsite (XDG_DATA_HOME), permisos 700.
 El backend solo escucha en loopback y muere con la ventana.
 """
+import json
 import os
 import shutil
 import socket
@@ -114,7 +115,28 @@ class VnSiteApp(Gtk.Application):
             self.quit()
             return
 
-        webview = WebKit.WebView()
+        # Puente JS->Python para guardar la libreta exportada: la página
+        # pide el guardado y aquí abrimos el diálogo nativo. El manager
+        # debe crearse antes que la vista (propiedad construct-only).
+        # No dependemos de la descarga de un blob: en WebKitGTK ese clic
+        # no llegaba a download-started y no salía ningún explorador.
+        manager = None
+        try:
+            manager = WebKit.UserContentManager()
+            manager.connect("script-message-received::vnsiteSaveFile",
+                            self.on_save_file_message)
+            try:  # WebKitGTK 6.0: (nombre, mundo)
+                manager.register_script_message_handler("vnsiteSaveFile", None)
+            except TypeError:  # WebKit2GTK 4.1: solo nombre
+                manager.register_script_message_handler("vnsiteSaveFile")
+        except Exception:
+            manager = None  # sin puente se cae a la descarga de siempre
+        try:
+            webview = (WebKit.WebView(user_content_manager=manager)
+                       if manager is not None else WebKit.WebView())
+        except TypeError:
+            webview = WebKit.WebView()
+        self.webview = webview
         settings = webview.get_settings()
         # Portapapeles compartido VNC/RDP: la Clipboard API en loopback es
         # contexto seguro; WebKitGTK además exige permitir el acceso JS.
@@ -164,17 +186,18 @@ class VnSiteApp(Gtk.Application):
     def on_decide_policy(self, _view, decision, decision_type):
         # Enlaces externos: al navegador del sistema, no dentro de la app.
         if decision_type == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
-            uri = decision.get_navigation_action().get_request().get_uri()
-            if uri and not uri.startswith(f"http://127.0.0.1:{self.port}/"):
+            uri = decision.get_navigation_action().get_request().get_uri() or ""
+            # Solo enlaces web externos al navegador del sistema. Antes
+            # también caían aquí los blob:/data: de descargar la libreta:
+            # se lanzaban fuera y se ignoraban, sin diálogo de guardar.
+            if uri.startswith(("http://", "https://")) and not uri.startswith(
+                    f"http://127.0.0.1:{self.port}/"):
                 Gio.AppInfo.launch_default_for_uri(uri, None)
                 decision.ignore()
                 return True
         return False
 
-    def on_download_started(self, _view, download):
-        download.connect("decide-destination", self.on_download_destination)
-
-    def on_download_destination(self, download, suggested_filename):
+    def _save_chooser(self, suggested_filename):
         chooser = Gtk.FileChooserNative(
             title="Guardar libreta de vnsite",
             transient_for=self.window,
@@ -188,6 +211,76 @@ class VnSiteApp(Gtk.Application):
         json_filter.add_mime_type("application/json")
         json_filter.add_pattern("*.json")
         chooser.add_filter(json_filter)
+        return chooser
+
+    def _notify_save_result(self, detail):
+        # Devuelve el resultado a la página para que avise al usuario.
+        script = ("window.dispatchEvent(new CustomEvent("
+                  "'vnsite-save-result', {detail: %s}))" % json.dumps(detail))
+        try:
+            self.webview.evaluate_javascript(script, -1, None, None, None, None)
+        except Exception:
+            try:
+                self.webview.evaluate_javascript(script, None, None, None)
+            except Exception:
+                pass
+
+    def on_save_file_message(self, _manager, value):
+        # Payload estrecho y validado: nombre sugerido + texto JSON. La
+        # ruta la elige siempre el usuario en el diálogo nativo.
+        try:
+            raw = value.to_string()  # WebKitGTK 6.0: JSCValue
+        except AttributeError:
+            raw = value.get_js_value().to_string()  # WebKit2GTK 4.1
+        try:
+            payload = json.loads(raw)
+            text = payload["text"]
+            filename = os.path.basename(str(payload.get("filename") or ""))
+            if not filename.endswith(".json"):
+                filename = "vnsite-libreta.json"
+            if not isinstance(text, str) or len(text) > 20_000_000:
+                raise ValueError("contenido no válido")
+            json.loads(text)  # debe ser el JSON de la libreta
+        except Exception:
+            self._notify_save_result(
+                {"status": "error", "message": "contenido no válido"})
+            return
+        chooser = self._save_chooser(filename)
+
+        def on_response(dialog, response):
+            if response == Gtk.ResponseType.ACCEPT:
+                file = dialog.get_file()
+                path = file.get_path() if file is not None else None
+                if path:
+                    try:
+                        with open(path, "w", encoding="utf-8") as fh:
+                            fh.write(text)
+                        os.chmod(path, 0o600)
+                    except OSError as err:
+                        self._notify_save_result(
+                            {"status": "error", "message": str(err)})
+                    else:
+                        self._notify_save_result(
+                            {"status": "saved", "name": os.path.basename(path)})
+                    dialog.destroy()
+                    return
+            self._notify_save_result({"status": "cancelled"})
+            dialog.destroy()
+
+        chooser.connect("response", on_response)
+        chooser.show()
+
+    def on_download_started(self, _view, download):
+        download.connect("decide-destination", self.on_download_destination)
+
+    def on_download_destination(self, download, suggested_filename):
+        # Respaldo para descargas que sí lleguen por WebKit (la libreta
+        # ya va por el puente JS->Python de arriba).
+        try:
+            download.set_allow_overwrite(True)
+        except Exception:
+            pass
+        chooser = self._save_chooser(suggested_filename)
 
         def on_response(dialog, response):
             if response == Gtk.ResponseType.ACCEPT:

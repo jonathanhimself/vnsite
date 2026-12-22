@@ -10,7 +10,7 @@ import {
 } from '../address-book-transfer.js';
 import {
   encryptAddressBook, decryptAddressBook, isEncryptedExport as isEncryptedClient,
-  saveTextFile,
+  saveTextFile, saveCapability, saveViaNative,
 } from '../public/address-book-crypto.js';
 
 const G = [
@@ -342,4 +342,58 @@ test('GTK: download-started va en WebContext y no puede impedir el arranque', ()
   assert.ok(gtk.includes('connect_optional(context, "download-started"'));
   // Defensa: conectar señales opcionales nunca debe tumbar el arranque.
   assert.ok(/def connect_optional[\s\S]*?except TypeError/.test(gtk));
+});
+
+test('guardar: en GTK manda el puente nativo, no la descarga blob', async () => {
+  // Regresión: exportar en la .deb no abría el explorador. La descarga
+  // blob no llegaba a download-started (y el interceptor de enlaces
+  // externos la bloqueaba), así que ahora la página pide el guardado
+  // por el puente JS->Python y Python abre el diálogo nativo.
+  let posted = null;
+  const listeners = {};
+  const envNative = {
+    webkit: { messageHandlers: { vnsiteSaveFile: {
+      postMessage: (msg) => {
+        posted = JSON.parse(msg);
+        listeners['vnsite-save-result'](
+          { detail: { status: 'saved', name: posted.filename } });
+      },
+    } } },
+    addEventListener: (name, fn) => { listeners[name] = fn; },
+    removeEventListener: (name) => { delete listeners[name]; },
+  };
+  assert.equal(saveCapability(envNative), 'native');
+  assert.equal(await saveTextFile('{"a":1}', 'libreta.json', envNative), 'native');
+  assert.deepEqual(posted, { filename: 'libreta.json', text: '{"a":1}' });
+
+  // Cancelar en el diálogo nativo = AbortError, como en el selector web.
+  const envCancel = {
+    ...envNative,
+    webkit: { messageHandlers: { vnsiteSaveFile: {
+      postMessage: () => listeners['vnsite-save-result'](
+        { detail: { status: 'cancelled' } }),
+    } } },
+  };
+  await assert.rejects(() => saveViaNative('{}', 'x.json', envCancel),
+    (err) => err.name === 'AbortError');
+
+  // Sin puente ni selector (HTTP en IP interna): descarga, y la UI lo
+  // avisa antes en el propio diálogo de exportar.
+  assert.equal(saveCapability({}), 'download');
+  assert.equal(saveCapability({ showSaveFilePicker: async () => null }), 'picker');
+  const root = path.join(import.meta.dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+  assert.ok(html.includes('id="export-save-note"'));
+  assert.ok(app.includes("saveCapability() === 'download'"));
+  assert.ok(app.includes('carpeta de descargas'));
+  assert.ok(app.includes('saveViaNative'));
+
+  const gtk = fs.readFileSync(path.join(root, 'gtk/vnsite_gtk.py'), 'utf8');
+  assert.ok(gtk.includes('register_script_message_handler("vnsiteSaveFile"'));
+  assert.ok(gtk.includes('script-message-received::vnsiteSaveFile'));
+  assert.ok(gtk.includes('user_content_manager=manager'));
+  // El interceptor de enlaces externos ya no se traga los blob:/data:.
+  assert.ok(gtk.includes('uri.startswith(("http://", "https://"')) ;
+  assert.ok(!gtk.includes('not uri.startswith(f"http://127.0.0.1:{self.port}/"):\n                Gio.AppInfo'));
 });
