@@ -4,7 +4,8 @@
   "description": "Cliente VNC web: introduce una IP y conecta desde el navegador (noVNC + puente WebSocket/TCP)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "",

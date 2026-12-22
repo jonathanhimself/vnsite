@@ -57,3 +57,40 @@ Sin esas variables, la página queda abierta y el servidor avisa por consola.
 - Usuario y contraseña del formulario son opcionales: si los dejas vacíos y
   el servidor los pide, aparecerá un diálogo para introducirlos.
 - Incluye modo «solo ver», envío de Ctrl+Alt+Supr y pantalla completa.
+
+## Portapapeles compartido (VNC y RDP)
+
+La casilla **«Portapapeles»** de la barra superior activa o desactiva el
+portapapeles compartido; la elección se guarda por usuario en el servidor
+(tabla `user_prefs`). Solo se comparte texto y el contenido nunca se guarda
+ni se registra en logs.
+
+- **VNC**: `clipboardPasteFrom` de noVNC (ClientCutText / extended
+  clipboard según el servidor) y evento `clipboard` (ServerCutText).
+- **RDP**: canal cliprdr de IronRDP (`remoteClipboardChangedCallback`,
+  `forceClipboardUpdateCallback`, `onClipboardPaste`). Los callbacks se
+  registran siempre y la casilla decide en cada momento, así se puede
+  activar/desactivar sin reconectar.
+- **Pegar en el remoto**: Ctrl+V (o Cmd+V / Shift+Insert) dentro de la
+  sesión se intercepta, el texto se envía al portapapeles remoto y después
+  se manda el Ctrl+V, para que pegue el texto nuevo.
+- **Limitación HTTP**: la Clipboard API del navegador exige contexto seguro
+  (HTTPS o localhost). Servida por HTTP en IP interna, vnsite degrada con
+  elegancia: el pegado local funciona capturando el evento `paste`, y el
+  texto copiado en el remoto se muestra en un panel para copiarlo con un
+  clic. En HTTPS/localhost la sincronización es automática en ambos sentidos.
+
+## Diálogo de novedades
+
+Al entrar, si el usuario aún no ha visto la versión de novedades actual
+(constante `WHATS_NEW_VERSION` en `public/clipboard.js`), se muestra un
+diálogo anunciándola una sola vez; al cerrarlo se marca como vista en el
+servidor (`user_prefs.whats_new_seen`, con respaldo en localStorage).
+Para anunciar la siguiente novedad: actualizar el texto del diálogo en
+`public/index.html` y cambiar la constante de versión.
+
+## Tests
+
+```bash
+npm test   # node --test test/*.test.js (lógica de portapapeles/novedades y preferencias)
+```
