@@ -874,6 +874,19 @@ async function initAuth() {
     $('login-username').focus();
   }
 }
+// Intro animada al entrar: logo animado y, después, el texto de bienvenida.
+// En la app de escritorio el título no menciona el navegador.
+function playIntro(singleUser = false) {
+  const title = $('intro-title');
+  if (title) title.textContent = singleUser
+    ? 'Cliente VNC/RDP/SSH'
+    : 'Cliente VNC/RDP/SSH en el navegador';
+  const logo = $('intro-logo'), ph = $('placeholder');
+  if (!logo || !ph) return;
+  ph.classList.add('intro-replay');
+  logo.src = '/vnsite-intro-dark.svg?play=' + Date.now();
+  requestAnimationFrame(() => requestAnimationFrame(() => ph.classList.add('intro-go')));
+}
 function onLoggedIn(user, prefs, singleUser = false) {
   currentUser = user;
   if (prefs) {
@@ -887,6 +900,7 @@ function onLoggedIn(user, prefs, singleUser = false) {
   // App de escritorio monousuario: sin login no hay sesión que cerrar.
   $('logout-btn').hidden = !!singleUser;
   $('user-chip').hidden = !!singleUser;
+  playIntro(singleUser);
   loadEntries();
   maybeShowWhatsNew();
 }
