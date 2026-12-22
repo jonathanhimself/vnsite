@@ -1,3 +1,8 @@
+import {
+  WHATS_NEW_VERSION, shouldSendToRemote, shouldReceiveFromRemote,
+  isPasteShortcut, extractRdpText, shouldShowWhatsNew,
+} from './clipboard.js';
+
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
 async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
 
@@ -71,6 +76,167 @@ function applyQuality(session) {
   session.rfb.qualityLevel = preset.quality;
   session.rfb.compressionLevel = preset.compression;
 }
+
+// ---------- Portapapeles compartido (VNC y RDP) ----------
+// Preferencia por usuario guardada en el servidor (casilla «Portapapeles»).
+// La Clipboard API exige contexto seguro (HTTPS o localhost): servida por
+// HTTP en IP interna, el navegador la bloquea y degradamos con elegancia:
+// el pegado local se captura del evento paste (Ctrl+V) y el texto que viene
+// del remoto se muestra en un panel listo para copiar con un clic.
+// El contenido nunca se registra en logs ni se guarda.
+let userPrefs = { shareClipboard: true, whatsNewSeen: '' };
+let shareClipboard = true;
+let clipboardReadDenied = false;
+
+async function savePrefs(patch) {
+  userPrefs = { ...userPrefs, ...patch };
+  shareClipboard = userPrefs.shareClipboard;
+  $('share-clipboard').checked = shareClipboard;
+  try {
+    const data = await api('/api/me/prefs', { method: 'PUT', body: patch });
+    userPrefs = data.prefs;
+    shareClipboard = userPrefs.shareClipboard;
+    $('share-clipboard').checked = shareClipboard;
+  } catch { /* sin red: queda aplicado en esta pestaña */ }
+}
+$('share-clipboard').addEventListener('change', (e) => {
+  savePrefs({ shareClipboard: e.target.checked });
+  if (!e.target.checked) $('clipboard-panel').hidden = true;
+});
+
+const isGraphical = (s) => s && (s.protocol === 'vnc' || s.protocol === 'rdp');
+
+async function sendTextToRemote(session, text) {
+  if (!isGraphical(session) || !session.connected) return false;
+  if (!shouldSendToRemote({ enabled: shareClipboard, viewOnly: session.viewOnly,
+    text, lastSynced: session.lastClipboard })) return false;
+  session.lastClipboard = text;
+  try {
+    if (session.protocol === 'vnc' && session.rfb) {
+      // ClientCutText / extended clipboard, según soporte el servidor.
+      session.rfb.clipboardPasteFrom(text);
+      return true;
+    }
+    if (session.protocol === 'rdp' && session.rdp && session.rdpMod) {
+      const data = new session.rdpMod.ClipboardData();
+      data.addText('text/plain', text);
+      await session.rdp.onClipboardPaste(data);
+      return true;
+    }
+  } catch { /* el canal puede no estar listo; no romper la sesión */ }
+  return false;
+}
+
+function showClipboardPanel(text) {
+  $('clipboard-panel-text').value = text;
+  $('clipboard-panel-done').hidden = true;
+  $('clipboard-panel').hidden = false;
+}
+
+async function receiveTextFromRemote(session, text) {
+  if (!shouldReceiveFromRemote({ enabled: shareClipboard, text,
+    lastSynced: session.lastClipboard })) return;
+  session.lastClipboard = text;
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return; // ya está en el portapapeles local
+    } catch { /* permiso denegado o sin foco: panel manual */ }
+  }
+  showClipboardPanel(text);
+}
+$('clipboard-panel-close').addEventListener('click', () => { $('clipboard-panel').hidden = true; });
+$('clipboard-panel-copy').addEventListener('click', async () => {
+  const area = $('clipboard-panel-text');
+  let copied = false;
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(area.value); copied = true; } catch { /* sigue el plan B */ }
+  }
+  if (!copied) {
+    area.focus(); area.select();
+    try { copied = document.execCommand('copy'); } catch { copied = false; }
+  }
+  $('clipboard-panel-done').hidden = !copied;
+  if (copied) setTimeout(() => { $('clipboard-panel').hidden = true; }, 900);
+});
+
+// En contexto seguro, al volver a la ventana sincronizamos el portapapeles
+// local hacia el remoto para que su Ctrl+V pegue lo último copiado aquí.
+async function syncLocalClipboardTo(session) {
+  if (!isGraphical(session) || !session.connected || !shareClipboard || session.viewOnly) return;
+  if (!window.isSecureContext || !navigator.clipboard || !navigator.clipboard.readText) return;
+  if (clipboardReadDenied) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    await sendTextToRemote(session, text);
+  } catch { clipboardReadDenied = true; }
+}
+window.addEventListener('focus', () => syncLocalClipboardTo(active()));
+
+// Ctrl+V dentro de la sesión: interceptamos la tecla antes de que llegue
+// al remoto, capturamos el texto del evento paste (funciona también en
+// HTTP), lo enviamos al portapapeles remoto y solo entonces mandamos el
+// Ctrl+V para que pegue el texto nuevo, no el anterior.
+let pendingPasteSession = null;
+function sendPasteKeys(session) {
+  if (!session.connected || session.viewOnly) return;
+  if (session.protocol === 'vnc' && session.rfb) {
+    session.rfb.sendKey(0xffe3, 'ControlLeft', true);
+    session.rfb.sendKey(0x0076, 'KeyV', true);
+    session.rfb.sendKey(0x0076, 'KeyV', false);
+    session.rfb.sendKey(0xffe3, 'ControlLeft', false);
+  } else if (session.protocol === 'rdp') {
+    for (const [code, down] of [[0x1D, true], [0x2F, true], [0x2F, false], [0x1D, false]]) {
+      rdpInput(session, (DE) => down ? DE.keyPressed(code) : DE.keyReleased(code));
+    }
+  }
+}
+const inFormField = (el) => !!(el && el.closest
+  && el.closest('input, textarea, select, dialog, [contenteditable]'));
+document.addEventListener('keydown', (e) => {
+  const session = active();
+  if (!isGraphical(session) || !session.connected || !shareClipboard || session.viewOnly) return;
+  if (!isPasteShortcut(e) || inFormField(e.target)) return;
+  if (!session.el.contains(e.target) && e.target !== document.body) return;
+  e.stopPropagation(); // que no llegue aún al remoto; sin preventDefault para que nazca el paste
+  pendingPasteSession = session;
+  setTimeout(() => {
+    if (pendingPasteSession !== session) return;
+    pendingPasteSession = null;
+    // No hubo evento paste (p. ej. portapapeles sin texto): intentamos leer
+    // el portapapeles si el navegador lo permite y pegamos igualmente.
+    syncLocalClipboardTo(session).finally(() => sendPasteKeys(session));
+  }, 350);
+}, true);
+document.addEventListener('paste', async (e) => {
+  const session = pendingPasteSession || active();
+  if (!isGraphical(session) || !session.connected || !shareClipboard || session.viewOnly) return;
+  if (inFormField(e.target)) return;
+  const text = e.clipboardData ? e.clipboardData.getData('text') : '';
+  if (!text) return;
+  e.preventDefault();
+  pendingPasteSession = null;
+  await sendTextToRemote(session, text);
+  setTimeout(() => sendPasteKeys(session), 60);
+}, true);
+
+// ---------- Diálogo de novedades (una vez por usuario) ----------
+function maybeShowWhatsNew() {
+  if (!currentUser) return;
+  const localKey = `vnsite-whats-new-${currentUser.username}`;
+  let localSeen = '';
+  try { localSeen = localStorage.getItem(localKey) || ''; } catch { /* sin localStorage */ }
+  if (!shouldShowWhatsNew({ seenVersion: userPrefs.whatsNewSeen, localSeenVersion: localSeen })) return;
+  const dlg = $('whats-new-dialog');
+  if (dlg.open) return;
+  dlg.addEventListener('close', () => {
+    try { localStorage.setItem(localKey, WHATS_NEW_VERSION); } catch { /* respaldo solo */ }
+    savePrefs({ whatsNewSeen: WHATS_NEW_VERSION });
+  }, { once: true });
+  dlg.showModal();
+  $('whats-new-close').focus();
+}
+$('whats-new-close').addEventListener('click', () => $('whats-new-dialog').close());
 
 function setStatus(text, kind = '') {
   statusEl.textContent = text;
@@ -209,6 +375,7 @@ function activateSession(id) {
   updateUI();
   if (session.connected && session.rfb) session.rfb.focus();
   if (session.connected && session.canvas) session.canvas.focus();
+  if (session.connected) syncLocalClipboardTo(session);
   if (session.protocol === 'ssh' && session.fitAddon) {
     requestAnimationFrame(() => { try { session.fitAddon.fit(); } catch {} session.term.focus(); });
   }
@@ -317,6 +484,7 @@ async function startConnection({ protocol: connProtocol, host, port, username, p
     screenCount: 1,
     viewOnly: $('view-only').checked,
     quality: Number($('quality').value),
+    lastClipboard: null,
     statusText: `Conectando a ${host}:${port}…`,
     statusKind: '',
   };
@@ -338,6 +506,12 @@ async function startConnection({ protocol: connProtocol, host, port, username, p
     applyScreen(session);
     updateUI();
     if (session.id === activeId) rfb.focus();
+    syncLocalClipboardTo(session);
+  });
+
+  // ServerCutText / extended clipboard: texto copiado en el equipo remoto.
+  rfb.addEventListener('clipboard', (e) => {
+    receiveTextFromRemote(session, e.detail && e.detail.text);
   });
 
   rfb.addEventListener('disconnect', (e) => {
@@ -521,6 +695,7 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     rfb: null, rdp: null, connected: false, closing: false,
     screenIndex: 0, screenCount: 1,
     viewOnly: $('view-only').checked, quality: Number($('quality').value),
+    lastClipboard: null, rdpMod: null,
     statusText: `Conectando por RDP a ${host}:${port}…`, statusKind: '',
   };
   sessions.set(session.id, session);
@@ -538,6 +713,18 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     builder.desktopSize(new mod.DesktopSize(width, height));
     builder.renderCanvas(canvas);
     builder.extension(new mod.Extension('enable_credssp', true));
+    session.rdpMod = mod;
+    // Canal cliprdr: los callbacks se registran siempre y la casilla
+    // «Portapapeles» decide en cada momento si se sincroniza o se ignora,
+    // para poder activarlo/desactivarlo sin reconectar.
+    builder.remoteClipboardChangedCallback((clipboardData) => {
+      const text = extractRdpText(clipboardData);
+      if (text) receiveTextFromRemote(session, text);
+    });
+    builder.forceClipboardUpdateCallback(() => {
+      // El remoto pide nuestro portapapeles (p. ej. al pegar allí).
+      syncLocalClipboardTo(session);
+    });
     builder.setCursorStyleCallbackContext(canvas);
     builder.setCursorStyleCallback((style) => { canvas.style.cursor = style || 'default'; });
     const rdp = await builder.connect();
@@ -550,6 +737,7 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     session.statusKind = 'ok';
     attachRdpInput(session);
     updateUI();
+    syncLocalClipboardTo(session);
     if (session.id === activeId) canvas.focus();
     rdp.run().then((info) => {
       if (session.closing) return;
@@ -589,28 +777,34 @@ async function api(path, opts = {}) {
 
 async function initAuth() {
   try {
-    const { user } = await api('/api/me');
-    onLoggedIn(user);
+    const { user, prefs } = await api('/api/me');
+    onLoggedIn(user, prefs);
   } catch {
     $('login-overlay').hidden = false;
     $('login-username').focus();
   }
 }
-function onLoggedIn(user) {
+function onLoggedIn(user, prefs) {
   currentUser = user;
+  if (prefs) {
+    userPrefs = prefs;
+    shareClipboard = prefs.shareClipboard;
+    $('share-clipboard').checked = shareClipboard;
+  }
   $('login-overlay').hidden = true;
   $('user-chip').textContent = user.username + (user.role === 'admin' ? ' (admin)' : '');
   $('admin-btn').hidden = user.role !== 'admin';
   loadEntries();
+  maybeShowWhatsNew();
 }
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('login-error').textContent = '';
   try {
-    const { user } = await api('/api/login', { method: 'POST', body: {
+    const { user, prefs } = await api('/api/login', { method: 'POST', body: {
       username: $('login-username').value.trim(), password: $('login-password').value } });
     $('login-password').value = '';
-    onLoggedIn(user);
+    onLoggedIn(user, prefs);
   } catch (err) { $('login-error').textContent = err.message; }
 });
 $('logout-btn').addEventListener('click', async () => {

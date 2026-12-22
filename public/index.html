@@ -42,6 +42,7 @@
   <span class="toolbar-sep" aria-hidden="true"></span>
   <div class="tools">
     <label class="check" title="Solo ver: no enviar teclado ni ratón"><input id="view-only" type="checkbox"> Solo ver</label>
+    <label class="check" title="Compartir portapapeles con el equipo remoto (VNC y RDP): pegar texto local en el remoto y copiar texto del remoto a tu equipo"><input id="share-clipboard" type="checkbox" checked> Portapapeles</label>
     <label class="quality-label"><span class="sr-only">Calidad</span>
       <select id="quality" aria-label="Calidad de imagen" title="Calidad de imagen: menor calidad = conexión más rápida en redes lentas">
         <option value="9">Máxima</option>
@@ -208,6 +209,45 @@
     </div>
   </form>
 </dialog>
+
+<dialog id="whats-new-dialog" aria-labelledby="whats-new-title">
+  <div class="whats-new-head">
+    <img class="logo-img whats-new-logo" src="/vnsite-dark.svg" alt="vnsite">
+    <span class="whats-new-badge">Novedad</span>
+  </div>
+  <h2 id="whats-new-title">Portapapeles compartido</h2>
+  <p class="whats-new-lead">Ahora puedes copiar y pegar texto entre tu equipo y el
+     equipo remoto, tanto en sesiones <strong>VNC</strong> como <strong>RDP</strong>.</p>
+  <ul class="whats-new-list">
+    <li><strong>Pegar en el remoto:</strong> copia texto en tu equipo y pulsa
+        <kbd>Ctrl</kbd>+<kbd>V</kbd> dentro de la sesión, como siempre.</li>
+    <li><strong>Copiar desde el remoto:</strong> copia texto en el equipo remoto y
+        quedará listo para pegar en tu equipo. Si tu navegador no permite
+        escribirlo automáticamente, vnsite te lo mostrará para copiarlo con un clic.</li>
+    <li><strong>Tú decides:</strong> activa o desactiva el portapapeles compartido
+        con la casilla <strong>«Portapapeles»</strong> de la barra superior.
+        Tu elección se guarda en tu cuenta.</li>
+  </ul>
+  <p class="dialog-note">Solo se comparte texto, solo mientras la casilla está activada,
+     y el contenido nunca se guarda ni se registra.</p>
+  <div class="dialog-buttons">
+    <button type="button" id="whats-new-close">Entendido</button>
+  </div>
+</dialog>
+
+<div id="clipboard-panel" hidden role="status">
+  <div class="clipboard-panel-head">
+    <strong>Texto copiado en el equipo remoto</strong>
+    <button type="button" id="clipboard-panel-close" aria-label="Cerrar">×</button>
+  </div>
+  <p>Tu navegador no permite escribirlo en tu portapapeles automáticamente.
+     Cópialo desde aquí:</p>
+  <textarea id="clipboard-panel-text" rows="4" readonly></textarea>
+  <div class="clipboard-panel-actions">
+    <button type="button" id="clipboard-panel-copy">Copiar</button>
+    <span id="clipboard-panel-done" hidden>✓ Copiado</span>
+  </div>
+</div>
 
 <script type="module" src="app.js"></script>
 </body>

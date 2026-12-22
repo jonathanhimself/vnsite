@@ -41,6 +41,11 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS user_prefs(
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    share_clipboard INTEGER NOT NULL DEFAULT 1,
+    whats_new_seen TEXT NOT NULL DEFAULT ''
+  );
   CREATE TABLE IF NOT EXISTS entries(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -163,5 +168,18 @@ export const q = {
       WHERE id=? AND user_id=?`).run(e.name, e.protocol, e.host, e.port, e.username, e.password_enc, e.ssh_key_enc || null, e.favorite, e.id, e.user_id),
   deleteEntry: (id, uid) => db.prepare('DELETE FROM entries WHERE id=? AND user_id=?').run(id, uid),
   touchEntry: (id, uid) => db.prepare("UPDATE entries SET last_used_at=datetime('now') WHERE id=? AND user_id=?").run(id, uid),
+  // Preferencias por usuario: portapapeles compartido y última versión del
+  // diálogo de novedades vista. Sin fila = valores por defecto.
+  getPrefs: (uid) => {
+    const row = db.prepare('SELECT share_clipboard, whats_new_seen FROM user_prefs WHERE user_id=?').get(uid);
+    return {
+      shareClipboard: row ? !!row.share_clipboard : true,
+      whatsNewSeen: row ? row.whats_new_seen : '',
+    };
+  },
+  setPrefs: (uid, prefs) => db.prepare(`INSERT INTO user_prefs(user_id,share_clipboard,whats_new_seen)
+      VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+      share_clipboard=excluded.share_clipboard, whats_new_seen=excluded.whats_new_seen`)
+    .run(uid, prefs.shareClipboard ? 1 : 0, String(prefs.whatsNewSeen || '').slice(0, 64)),
 };
 export { DATA_DIR };

@@ -93,7 +93,8 @@ async function handleApi(req, res, url) {
       }
       const token = crypto.randomBytes(32).toString('base64url');
       q.createSession(tokenHash(token), row.id, Date.now() + SESSION_MS);
-      return json(res, 200, { user: { id: row.id, username: row.username, role: row.role } },
+      return json(res, 200, { user: { id: row.id, username: row.username, role: row.role },
+        prefs: q.getPrefs(row.id) },
         { 'Set-Cookie': sessionCookie(req, token, SESSION_MS / 1000) });
     }
     if (!user) return json(res, 401, { error: 'No autenticado' });
@@ -102,7 +103,17 @@ async function handleApi(req, res, url) {
       if (token) q.deleteSession(tokenHash(token));
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
     }
-    if (route === 'GET /api/me') return json(res, 200, { user });
+    if (route === 'GET /api/me') return json(res, 200, { user, prefs: q.getPrefs(user.id) });
+    if (route === 'PUT /api/me/prefs') {
+      const b = await readJson(req);
+      const current = q.getPrefs(user.id);
+      const next = {
+        shareClipboard: typeof b.shareClipboard === 'boolean' ? b.shareClipboard : current.shareClipboard,
+        whatsNewSeen: typeof b.whatsNewSeen === 'string' ? cleanStr(b.whatsNewSeen, 64) : current.whatsNewSeen,
+      };
+      q.setPrefs(user.id, next);
+      return json(res, 200, { prefs: next });
+    }
     if (route === 'POST /api/me/password') {
       const b = await readJson(req);
       const row = q.userFullById(user.id);
