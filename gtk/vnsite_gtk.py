@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""vnsite para escritorio Debian: ventana GTK4 con WebKitGTK.
+
+Arquitectura: la app levanta el backend Node de vnsite en loopback
+(127.0.0.1, puerto libre) en modo monousuario sin contraseña
+(VNSITE_SINGLE_USER=1) y muestra el cliente web de siempre embebido.
+Así VNC (noVNC), RDP (IronRDP WASM), SSH/SFTP/Terminal sync, libreta y
+portapapeles se reutilizan tal cual, sin duplicar lógica en nativo.
+
+Datos del usuario: ~/.local/share/vnsite (XDG_DATA_HOME), permisos 700.
+El backend solo escucha en loopback y muere con la ventana.
+"""
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+try:  # Debian 13 (trixie): WebKitGTK 6.0
+    gi.require_version("WebKit", "6.0")
+    from gi.repository import WebKit
+except (ValueError, ImportError):  # Debian 12 (bookworm): WebKit2GTK 4.1
+    gi.require_version("WebKit2", "4.1")
+    from gi.repository import WebKit2 as WebKit
+
+from gi.repository import Gio, GLib, Gtk
+
+APP_ID = "pro.gutierrez.vnsite"
+
+
+def app_home() -> Path:
+    """Directorio con server.js y public/: paquete .deb o repo en desarrollo."""
+    env = os.environ.get("VNSITE_HOME")
+    if env:
+        return Path(env)
+    for cand in (Path("/usr/share/vnsite"), Path(__file__).resolve().parent.parent):
+        if (cand / "server.js").exists():
+            return cand
+    return Path("/usr/share/vnsite")
+
+
+def node_binary(home: Path) -> str:
+    """Node >= 22.5 (node:sqlite). El .deb trae el suyo; en desarrollo, el del PATH."""
+    bundled = Path("/usr/lib/vnsite/node/bin/node")
+    if bundled.exists():
+        return str(bundled)
+    return shutil.which("node") or "node"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class VnSiteApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID,
+                         flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.backend = None
+        self.port = free_port()
+
+    def start_backend(self):
+        home = app_home()
+        data_dir = Path(GLib.get_user_data_dir()) / "vnsite"
+        data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        env = dict(os.environ,
+                   HOST="127.0.0.1", PORT=str(self.port),
+                   VNSITE_SINGLE_USER="1",
+                   VNSITE_DATA_DIR=str(data_dir))
+        self.backend = subprocess.Popen(
+            [node_binary(home), str(home / "server.js")],
+            cwd=home, env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        url = f"http://127.0.0.1:{self.port}/health"
+        for _ in range(100):  # hasta ~10 s
+            if self.backend.poll() is not None:
+                raise RuntimeError("El backend de vnsite no arrancó "
+                                   "(¿Node >= 22.5 instalado?)")
+            try:
+                with urllib.request.urlopen(url, timeout=1) as r:
+                    if r.status == 200:
+                        return
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("El backend de vnsite no responde en loopback")
+
+    def stop_backend(self):
+        if self.backend and self.backend.poll() is None:
+            self.backend.terminate()
+            try:
+                self.backend.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.backend.kill()
+        self.backend = None
+
+    def do_activate(self):
+        win = self.props.active_window
+        if win:
+            win.present()
+            return
+        try:
+            self.start_backend()
+        except RuntimeError as err:
+            dlg = Gtk.AlertDialog(message="vnsite no pudo arrancar",
+                                  detail=str(err))
+            dlg.show(None)
+            self.quit()
+            return
+
+        webview = WebKit.WebView()
+        settings = webview.get_settings()
+        # Portapapeles compartido VNC/RDP: la Clipboard API en loopback es
+        # contexto seguro; WebKitGTK además exige permitir el acceso JS.
+        for prop in ("javascript-can-access-clipboard",
+                     "enable-javascript-clipboard"):
+            try:
+                settings.set_property(prop, True)
+            except TypeError:
+                pass
+        webview.connect("permission-request", self.on_permission)
+        webview.connect("decide-policy", self.on_decide_policy)
+        webview.load_uri(f"http://127.0.0.1:{self.port}/")
+
+        win = Gtk.ApplicationWindow(application=self, title="vnsite")
+        win.set_default_size(1280, 800)
+        win.set_icon_name("vnsite")
+        win.set_child(webview)
+        win.connect("close-request", lambda *_: self.stop_backend())
+        win.present()
+
+    def on_permission(self, _view, request):
+        # Solo peticiones del propio cliente local (portapapeles).
+        request.allow()
+        return True
+
+    def on_decide_policy(self, _view, decision, decision_type):
+        # Enlaces externos: al navegador del sistema, no dentro de la app.
+        if decision_type == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
+            uri = decision.get_navigation_action().get_request().get_uri()
+            if uri and not uri.startswith(f"http://127.0.0.1:{self.port}/"):
+                Gio.AppInfo.launch_default_for_uri(uri, None)
+                decision.ignore()
+                return True
+        return False
+
+    def do_shutdown(self):
+        self.stop_backend()
+        Gtk.Application.do_shutdown(self)
+
+
+def main():
+    Gtk.Window.set_default_icon_name("vnsite")
+    return VnSiteApp().run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -7,11 +7,23 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { handleRdpConnection } from './rdp-proxy.js';
 import { handleSshConnection } from './ssh.js';
-import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret } from './db.js';
+import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret, ensureSingleUser } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 6080);
 const HOST = process.env.HOST || '0.0.0.0';
+// Modo monousuario sin contraseña (app GTK de escritorio): sin login, un
+// solo usuario local. Solo es seguro si nadie más puede llegar al puerto,
+// así que se exige loopback y se comprueba también la IP de cada petición.
+const SINGLE_USER = process.env.VNSITE_SINGLE_USER === '1';
+const LOOPBACK_HOSTS = ['127.0.0.1', '::1', 'localhost'];
+if (SINGLE_USER && !LOOPBACK_HOSTS.includes(HOST)) {
+  console.error('[vnsite] VNSITE_SINGLE_USER exige HOST en loopback (127.0.0.1); abortando.');
+  process.exit(1);
+}
+const localUser = SINGLE_USER ? ensureSingleUser() : null;
+const isLoopbackReq = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1']
+  .includes(req.socket.remoteAddress || '');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -39,6 +51,7 @@ function parseCookies(req) {
 }
 const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 function currentUser(req) {
+  if (SINGLE_USER) return isLoopbackReq(req) ? localUser : null;
   const token = parseCookies(req)[SESSION_COOKIE];
   if (!token) return null;
   return q.sessionUser(tokenHash(token)) || null;
@@ -103,7 +116,7 @@ async function handleApi(req, res, url) {
       if (token) q.deleteSession(tokenHash(token));
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
     }
-    if (route === 'GET /api/me') return json(res, 200, { user, prefs: q.getPrefs(user.id) });
+    if (route === 'GET /api/me') return json(res, 200, { user, prefs: q.getPrefs(user.id), singleUser: SINGLE_USER });
     if (route === 'PUT /api/me/prefs') {
       const b = await readJson(req);
       const current = q.getPrefs(user.id);
@@ -115,6 +128,7 @@ async function handleApi(req, res, url) {
       return json(res, 200, { prefs: next });
     }
     if (route === 'POST /api/me/password') {
+      if (SINGLE_USER) return json(res, 403, { error: 'Modo monousuario: sin contraseña' });
       const b = await readJson(req);
       const row = q.userFullById(user.id);
       if (!verifyPassword(String(b.current || ''), row.password_hash)) {
@@ -329,6 +343,8 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[vnsite] listening on http://${HOST}:${PORT}`);
-  console.log('[vnsite] login de usuarios activo; libreta privada por usuario.');
+  console.log(`[vnsite] listening on http://${HOST}:${server.address().port}`);
+  console.log(SINGLE_USER
+    ? '[vnsite] modo monousuario sin contraseña (solo loopback).'
+    : '[vnsite] login de usuarios activo; libreta privada por usuario.');
 });
