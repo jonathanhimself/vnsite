@@ -47,6 +47,37 @@ const UNREACHABLE_PATTERNS = [
 ];
 const TLS_PATTERNS = [/tls/i, /certificate/i, /handshake failed/i];
 
+// Clasifica el error para decidir el siguiente paso del flujo tipo
+// Remmina/mstsc: sin credenciales se intenta primero mostrar el logon del
+// destino; si el servidor impone NLA, en vez de enseñar un error se piden
+// usuario/contraseña/dominio en un diálogo y se reintenta una vez con
+// CredSSP. Cancelar el diálogo cierra limpio, sin error.
+export function classifyRdpError(err) {
+  const detail = errorText(err);
+  if (NLA_PATTERNS.some((re) => re.test(detail))) return 'nla-required';
+  if (AUTH_PATTERNS.some((re) => re.test(detail))) return 'auth';
+  if (UNREACHABLE_PATTERNS.some((re) => re.test(detail))) return 'unreachable';
+  if (TLS_PATTERNS.some((re) => re.test(detail))) return 'tls';
+  return 'other';
+}
+
+export function shouldPromptRdpCredentials({ mode, err, alreadyPrompted = false } = {}) {
+  if (alreadyPrompted || mode !== 'logon-screen') return false;
+  const kind = classifyRdpError(err);
+  return kind === 'nla-required' || kind === 'auth';
+}
+
+// Acepta «DOMINIO\usuario» en el campo usuario si no hay dominio aparte.
+export function splitRdpUsername(username = '', domain = '') {
+  const user = String(username || '').trim();
+  const dom = String(domain || '').trim();
+  if (!dom && user.includes('\\')) {
+    const [d, ...rest] = user.split('\\');
+    return { username: rest.join('\\'), domain: d };
+  }
+  return { username: user, domain: dom };
+}
+
 function errorText(err) {
   if (!err) return '';
   if (typeof err === 'string') return err;

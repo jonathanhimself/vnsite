@@ -2,7 +2,7 @@ import {
   WHATS_NEW_VERSION, shouldSendToRemote, shouldReceiveFromRemote,
   isPasteShortcut, extractRdpText, shouldShowWhatsNew,
 } from './clipboard.js';
-import { rdpAuthMode, describeRdpError } from './rdp.js';
+import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername } from './rdp.js';
 import { buildTree, groupOptions, groupPath } from './groups.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
@@ -676,6 +676,32 @@ function attachRdpInput(session) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+function askRdpCredentials(session, presetUsername = '') {
+  return new Promise((resolve) => {
+    const dlg = $('rdp-credentials-dialog');
+    $('rdp-credentials-text').textContent =
+      `${session.label}: el servidor exige autenticación previa (NLA). `
+      + 'Introduce usuario y contraseña para conectar.';
+    $('rdp-cred-username').value = presetUsername || '';
+    $('rdp-cred-password').value = '';
+    $('rdp-cred-domain').value = '';
+    const onClose = () => {
+      dlg.removeEventListener('close', onClose);
+      const password = $('rdp-cred-password').value;
+      $('rdp-cred-password').value = '';
+      if (dlg.returnValue !== 'ok') { resolve(null); return; }
+      resolve({
+        username: $('rdp-cred-username').value,
+        password,
+        domain: $('rdp-cred-domain').value,
+      });
+    };
+    dlg.addEventListener('close', onClose);
+    dlg.showModal();
+    (presetUsername ? $('rdp-cred-password') : $('rdp-cred-username')).focus();
+  });
+}
+
 async function connectRdp(host, port, username = '', password = '', name = '') {
   const el = document.createElement('div');
   el.className = 'screen';
@@ -693,7 +719,7 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     id: nextId++, protocol: 'rdp', host, port,
     label: name ? `${name} · RDP ${host}:${port}` : `RDP ${host}:${port}`,
     name: name || '',
-    username, password, desktopName: '', el, canvas,
+    username, desktopName: '', el, canvas,
     rfb: null, rdp: null, connected: false, closing: false,
     screenIndex: 0, screenCount: 1,
     viewOnly: $('view-only').checked, quality: Number($('quality').value),
@@ -703,34 +729,33 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
   sessions.set(session.id, session);
   activateSession(session.id);
 
-  try {
+  // Un intento de conexión con unas credenciales concretas. Con usuario y
+  // contraseña: CredSSP/NLA. Sin alguno de los dos: sin NLA, solo TLS, para
+  // que el destino muestre su logon (ver public/rdp.js). La contraseña solo
+  // vive en esta llamada: nunca se guarda en la sesión ni se registra.
+  async function attempt(user, pass, domain = '') {
     const mod = await loadIronRdp();
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const split = splitRdpUsername(user, domain);
     const builder = new mod.SessionBuilder();
-    builder.username(username || '');
-    builder.password(password || '');
+    builder.username(split.username || '');
+    builder.password(pass || '');
+    if (split.domain) builder.serverDomain(split.domain);
     builder.destination(`${host}:${port}`);
     builder.proxyAddress(`${proto}//${location.host}/rdp`);
     builder.authToken('none');
     builder.desktopSize(new mod.DesktopSize(width, height));
     builder.renderCanvas(canvas);
-    // Con usuario y contraseña: CredSSP/NLA. Sin alguno de los dos:
-    // sin NLA, solo TLS, para que el destino muestre su pantalla de
-    // inicio de sesión (ver public/rdp.js).
-    const auth = rdpAuthMode(username, password);
+    const auth = rdpAuthMode(split.username, pass);
     session.rdpAuthMode = auth.mode;
     builder.extension(new mod.Extension('enable_tls', true));
     builder.extension(new mod.Extension('enable_credssp', auth.enableCredssp));
     session.rdpMod = mod;
-    // Canal cliprdr: los callbacks se registran siempre y la casilla
-    // «Portapapeles» decide en cada momento si se sincroniza o se ignora,
-    // para poder activarlo/desactivarlo sin reconectar.
     builder.remoteClipboardChangedCallback((clipboardData) => {
       const text = extractRdpText(clipboardData);
       if (text) receiveTextFromRemote(session, text);
     });
     builder.forceClipboardUpdateCallback(() => {
-      // El remoto pide nuestro portapapeles (p. ej. al pegar allí).
       syncLocalClipboardTo(session);
     });
     builder.setCursorStyleCallbackContext(canvas);
@@ -761,7 +786,38 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
       session.statusKind = 'error';
       updateUI();
     });
+  }
+
+  try {
+    await attempt(username, password);
   } catch (err) {
+    if (session.closing) return;
+    // Flujo Remmina/mstsc: sin credenciales y el servidor impone NLA →
+    // pedirlas en diálogo y reintentar una vez, sin enseñar un error de
+    // «PC desconectado». Cancelar cierra la pestaña limpio.
+    if (shouldPromptRdpCredentials({ mode: session.rdpAuthMode, err })) {
+      session.statusText = `${host}:${port} exige autenticación previa (NLA): introduce tus credenciales…`;
+      session.statusKind = '';
+      updateUI();
+      const creds = await askRdpCredentials(session, username);
+      if (session.closing) return;
+      if (!creds) { closeSession(session.id); return; }
+      session.username = creds.username;
+      session.statusText = `Conectando por RDP a ${host}:${port}…`;
+      updateUI();
+      try {
+        await attempt(creds.username, creds.password, creds.domain);
+        return;
+      } catch (retryErr) {
+        if (session.closing) return;
+        session.connected = false;
+        session.statusText = describeRdpError(retryErr,
+          { host, port, hasCredentials: true });
+        session.statusKind = 'error';
+        updateUI();
+        return;
+      }
+    }
     session.connected = false;
     session.statusText = describeRdpError(err,
       { host, port, hasCredentials: session.rdpAuthMode === 'credssp' });

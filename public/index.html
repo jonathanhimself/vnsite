@@ -244,6 +244,28 @@
   </form>
 </dialog>
 
+<dialog id="rdp-credentials-dialog">
+  <form method="dialog" id="rdp-credentials-form">
+    <h2>Credenciales RDP</h2>
+    <p id="rdp-credentials-text">El servidor exige autenticación previa (NLA).
+       Introduce usuario y contraseña para conectar.</p>
+    <label>Usuario
+      <input id="rdp-cred-username" type="text" autocomplete="username" required>
+    </label>
+    <label>Contraseña
+      <input id="rdp-cred-password" type="password" autocomplete="current-password" required>
+    </label>
+    <label>Dominio (opcional)
+      <input id="rdp-cred-domain" type="text" autocomplete="off" placeholder="(opcional)">
+    </label>
+    <p class="dialog-note">Solo se usan para esta conexión: no se guardan.</p>
+    <div class="dialog-buttons">
+      <button value="cancel" formnovalidate>Cancelar</button>
+      <button id="rdp-cred-submit" value="ok">Conectar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="key-dialog">
   <form id="key-form">
     <h2>Clave SSH</h2>
@@ -278,6 +300,9 @@
         «marketing», dentro «contabilidad»… con los nombres que quieras.</li>
     <li><strong>Todo desde ahí:</strong> crear subgrupos y PCs dentro de un grupo,
         renombrar, mover ordenadores entre grupos y conectar.</li>
+    <li><strong>RDP como Remmina:</strong> si conectas sin usuario ni contraseña y
+        el PC exige autenticación previa (NLA), vnsite te las pide en un diálogo
+        y reintenta solo, sin parecer que el equipo esté apagado.</li>
   </ul>
   <p class="dialog-note">La columna lateral sigue como siempre para conectar rápido,
      y tus ordenadores actuales quedan intactos, sin grupo hasta que los muevas.</p>

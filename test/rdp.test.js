@@ -48,3 +48,33 @@ test('describeRdpError: TLS y genérico conservan el detalle', () => {
     /No se pudo conectar por RDP a 10\.0\.0\.5:3389\. \(boom raro\)/);
   assert.match(describeRdpError(null, ctx), /No se pudo conectar por RDP/);
 });
+
+import { classifyRdpError, shouldPromptRdpCredentials, splitRdpUsername } from '../public/rdp.js';
+
+test('flujo Remmina: sin credenciales + NLA → pedir credenciales', () => {
+  const err = new Error('negotiation failure: HYBRID_REQUIRED_BY_SERVER');
+  assert.equal(classifyRdpError(err), 'nla-required');
+  assert.equal(shouldPromptRdpCredentials({ mode: 'logon-screen', err }), true);
+  assert.equal(shouldPromptRdpCredentials(
+    { mode: 'logon-screen', err: new Error('access denied') }), true);
+});
+
+test('flujo Remmina: no pedir si ya hay credenciales, ya se pidió o es inalcanzable', () => {
+  const nla = new Error('negotiation failure');
+  assert.equal(shouldPromptRdpCredentials({ mode: 'credssp', err: nla }), false);
+  assert.equal(shouldPromptRdpCredentials(
+    { mode: 'logon-screen', err: nla, alreadyPrompted: true }), false);
+  assert.equal(shouldPromptRdpCredentials(
+    { mode: 'logon-screen', err: new Error('connection refused') }), false);
+  assert.equal(classifyRdpError(new Error('TLS handshake failed')), 'tls');
+  assert.equal(classifyRdpError(new Error('boom')), 'other');
+});
+
+test('splitRdpUsername: DOMINIO\\usuario y dominio aparte', () => {
+  assert.deepEqual(splitRdpUsername('FESTINA\\jon', ''),
+    { username: 'jon', domain: 'FESTINA' });
+  assert.deepEqual(splitRdpUsername('jon', 'FESTINA'),
+    { username: 'jon', domain: 'FESTINA' });
+  assert.deepEqual(splitRdpUsername(' administrador ', ''),
+    { username: 'administrador', domain: '' });
+});
