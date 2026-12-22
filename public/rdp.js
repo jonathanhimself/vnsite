@@ -25,7 +25,8 @@ const NLA_PATTERNS = [
   /ssl_with_user_auth_required/i,
 ];
 const AUTH_PATTERNS = [
-  /logon failure/i,
+  /logon[_ ]failure/i,
+  /0xc00000(6d|6e|6f|70|71|72|93)|0xc00002(24|34)/i,
   /access denied/i,
   /unknown credentials/i,
   /no credentials/i,
@@ -87,11 +88,14 @@ export function shouldPromptRdpCredentials({ mode, err, alreadyPrompted = false 
   return kind === 'nla-required' || kind === 'auth';
 }
 
-// Acepta «DOMINIO\usuario», «.\usuario» (cuenta local, como mstsc) y
-// «usuario@dominio» (UPN) en el campo usuario si no hay dominio aparte.
-// El dominio «.» significa cuenta local del equipo destino: a CredSSP se le
-// pasa vacío, no el punto literal, que algunos servidores rechazan con
-// STATUS_LOGON_FAILURE aunque la contraseña sea buena.
+// Acepta «DOMINIO\usuario» y «.\usuario» (cuenta local, como mstsc) en el
+// campo usuario si no hay dominio aparte. El dominio «.» significa cuenta
+// local del equipo destino: a CredSSP se le pasa vacío, no el punto
+// literal, que algunos servidores rechazan con STATUS_LOGON_FAILURE
+// aunque la contraseña sea buena.
+// «usuario@dominio» (UPN) se deja intacto como usuario y sin dominio:
+// es así como lo presenta mstsc a CredSSP; partirlo en usuario+dominio
+// DNS hace que algunos servidores lo rechacen.
 export function splitRdpUsername(username = '', domain = '') {
   const user = String(username || '').trim();
   let dom = String(domain || '').trim();
@@ -100,11 +104,27 @@ export function splitRdpUsername(username = '', domain = '') {
     const [d, ...rest] = user.split('\\');
     return { username: rest.join('\\'), domain: d === '.' ? '' : d };
   }
-  if (!dom && user.includes('@')) {
-    const [u, ...rest] = user.split('@');
-    if (u && rest.join('@')) return { username: u, domain: rest.join('@') };
-  }
   return { username: user, domain: dom };
+}
+
+// CredSSP devuelve el NTSTATUS de Windows en el error. Cada causa tiene su
+// código: STATUS_LOGON_FAILURE (0xc000006d) es usuario o contraseña
+// incorrectos, NO cuenta bloqueada (eso es 0xc0000234) ni contraseña
+// caducada (0xc0000071). Distinguirlo evita buscar bloqueos que no hay.
+const NTSTATUS_HINTS = [
+  [/0xc000006d/i, 'Windows dice que el usuario o la contraseña no son correctos para ese equipo (no es un bloqueo de cuenta: eso daría otro código). Revisa el nombre exacto de la cuenta en ese PC —en un Windows en francés la local suele ser «Administrateur», no «administrator»— o prueba «.\\usuario» para cuenta local y «DOMINIO\\usuario» si es de dominio.'],
+  [/0xc0000234/i, 'La cuenta está bloqueada en ese equipo; hay que desbloquearla allí o esperar a que caduque el bloqueo.'],
+  [/0xc0000072/i, 'La cuenta está deshabilitada en ese equipo.'],
+  [/0xc0000071|0xc0000224/i, 'La contraseña ha caducado o debe cambiarse en ese equipo antes de entrar por RDP.'],
+  [/0xc0000193/i, 'La cuenta ha caducado.'],
+  [/0xc000006f/i, 'Fuera del horario de inicio de sesión permitido para esa cuenta.'],
+  [/0xc0000070/i, 'Esa cuenta no puede iniciar sesión desde este equipo (restricción de estación).'],
+  [/0xc000006e/i, 'Restricción de cuenta: revisa horario, estación y tipo de inicio de sesión permitidos.'],
+];
+
+export function ntstatusHint(detail = '') {
+  const found = NTSTATUS_HINTS.find(([re]) => re.test(detail));
+  return found ? found[1] : '';
 }
 
 function errorText(err) {
@@ -141,10 +161,13 @@ export function describeRdpError(err, { host = '', port = '', hasCredentials = f
       + 'mostrar su pantalla de inicio de sesión.';
   }
   if (kind === 'auth') {
-    return hasCredentials
-      ? `Autenticación rechazada por ${target}: revisa usuario y contraseña.${suffix}`
-      : `El servidor ${target} rechazó la conexión sin credenciales (NLA/CredSSP): `
+    if (!hasCredentials) {
+      return `El servidor ${target} rechazó la conexión sin credenciales (NLA/CredSSP): `
         + 'informa usuario y contraseña para conectar.';
+    }
+    const hint = ntstatusHint(detail);
+    return `Autenticación rechazada por ${target}: revisa usuario y contraseña.`
+      + (hint ? ` ${hint}` : '') + suffix;
   }
   if (kind === 'unreachable') {
     return `No se pudo alcanzar ${target}: revisa que el equipo esté encendido, `

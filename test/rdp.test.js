@@ -106,8 +106,37 @@ test('splitRdpUsername: cuenta local .\\usuario y UPN', () => {
     { username: 'administrator', domain: '' });
   assert.deepEqual(splitRdpUsername('administrator', '.'),
     { username: 'administrator', domain: '' });
+  // UPN intacto y sin dominio, como lo presenta mstsc a CredSSP.
   assert.deepEqual(splitRdpUsername('jon@festina.com', ''),
-    { username: 'jon', domain: 'festina.com' });
+    { username: 'jon@festina.com', domain: '' });
+});
+
+// Matriz exacta de qué usuario/dominio llegan a IronRDP en cada formato,
+// para descartar regresiones del parseo (caso 2026-12-22, 10.1.15.23).
+test('splitRdpUsername: matriz completa sin regresión', () => {
+  assert.deepEqual(splitRdpUsername('administrator', ''),
+    { username: 'administrator', domain: '' });
+  assert.deepEqual(splitRdpUsername('administrador', ''),
+    { username: 'administrador', domain: '' });
+  assert.deepEqual(splitRdpUsername('.\\administrator', ''),
+    { username: 'administrator', domain: '' });
+  assert.deepEqual(splitRdpUsername('FESTINA\\jon', ''),
+    { username: 'jon', domain: 'FESTINA' });
+  assert.deepEqual(splitRdpUsername('jon@festina.com', ''),
+    { username: 'jon@festina.com', domain: '' });
+  assert.deepEqual(splitRdpUsername('jon', 'FESTINA'),
+    { username: 'jon', domain: 'FESTINA' });
+});
+
+// Caso real 2026-12-22 contra 10.1.15.23: STATUS_LOGON_FAILURE 0xc000006d
+// es usuario/contraseña incorrectos, no bloqueo (0xc0000234) ni caducidad.
+test('describeRdpError: NTSTATUS de CredSSP explicado', () => {
+  const ctx = { host: '10.1.15.23', port: 3389, hasCredentials: true };
+  const logon = new Error('CredSSP InvalidToken: STATUS_LOGON_FAILURE [0xc000006d]');
+  assert.match(describeRdpError(logon, ctx), /no son correctos/);
+  assert.match(describeRdpError(logon, ctx), /no es un bloqueo/);
+  assert.match(describeRdpError(new Error('error [0xc0000234]'), ctx), /bloqueada/);
+  assert.match(describeRdpError(new Error('error [0xc0000071]'), ctx), /caducado/);
 });
 
 test('selects oscuros para WebKitGTK: color-scheme y apariencia propia', async () => {
