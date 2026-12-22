@@ -38,7 +38,7 @@ rm -rf "$STAGE/pkg/usr/lib/vnsite/node/include" \
 
 # Aplicación web (backend + cliente) en /usr/share/vnsite.
 mkdir -p "$STAGE/pkg/usr/share/vnsite"
-cp "$ROOT/server.js" "$ROOT/db.js" "$ROOT/ssh.js" "$ROOT/rdp-proxy.js" \
+cp "$ROOT/server.js" "$ROOT/db.js" "$ROOT/ssh.js" "$ROOT/rdp-proxy.js" "$ROOT/address-book-transfer.js" \
    "$ROOT/package.json" "$STAGE/pkg/usr/share/vnsite/"
 cp -r "$ROOT/public" "$ROOT/node_modules" "$STAGE/pkg/usr/share/vnsite/"
 

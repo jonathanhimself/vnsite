@@ -4,7 +4,7 @@
 
 // Versión del anuncio de novedades. Al desplegar una novedad nueva, se
 // cambia esta constante y cada usuario vuelve a ver el diálogo una vez.
-export const WHATS_NEW_VERSION = '2026-12-libreta-panel';
+export const WHATS_NEW_VERSION = '2026-12-libreta-exportar-cifrada';
 
 // Tope defensivo: textos más largos no se sincronizan (evita colgar la
 // sesión con un pegado gigante). 1 millón de caracteres sobra para texto.

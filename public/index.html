@@ -114,10 +114,14 @@
         <p id="ap-summary"></p>
       </div>
       <div class="ap-actions">
+        <button id="ap-import" type="button" title="Importar la libreta desde un archivo JSON: se fusiona con la actual, sin borrar nada"><span class="ap-arrow" aria-hidden="true">⬇</span> Importar</button>
+        <button id="ap-export" type="button" title="Exportar la libreta a un archivo JSON eligiendo carpeta; puedes incluir las contraseñas cifradas con una frase de paso"><span class="ap-arrow" aria-hidden="true">⬆</span> Exportar</button>
         <button id="ap-new-group" type="button">+ Nuevo grupo</button>
         <button id="ap-new-entry" type="button">+ Nuevo PC</button>
+        <input id="ap-import-file" type="file" accept="application/json,.json" hidden>
       </div>
     </div>
+    <p id="ap-transfer-status" class="ap-transfer-status" role="status" hidden></p>
     <input id="ap-search" type="search" placeholder="Buscar por nombre, IP, usuario o grupo…" autocomplete="off">
     <div id="ap-tree"></div>
     <div id="ap-empty" hidden>
@@ -146,6 +150,51 @@
     <button type="submit">Entrar</button>
   </form>
 </div>
+
+<dialog id="export-dialog">
+  <form id="export-form">
+    <h2>Exportar libreta</h2>
+    <p class="dialog-note">Se guardará un archivo JSON con tus grupos, subgrupos y
+       ordenadores. <span id="export-save-note">Podrás elegir la carpeta y el
+       nombre del archivo.</span></p>
+    <label class="check"><input id="export-secrets" type="checkbox">
+      Incluir contraseñas y claves SSH, cifradas con una frase de paso</label>
+    <div id="export-passphrase-block" hidden>
+      <label>Frase de paso
+        <input id="export-passphrase" type="password" autocomplete="new-password"
+               placeholder="Mínimo 8 caracteres">
+      </label>
+      <label>Repite la frase de paso
+        <input id="export-passphrase-2" type="password" autocomplete="new-password">
+      </label>
+      <p class="dialog-note">El archivo irá cifrado (AES-GCM): sin esta frase no se
+         puede leer ni importar. Guárdala bien, no se puede recuperar.</p>
+    </div>
+    <p class="dialog-note" id="export-plain-note">Sin marcar la casilla, las contraseñas
+       guardadas no se incluyen en el archivo.</p>
+    <p class="dialog-error" id="export-error" role="alert"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="export-cancel">Cancelar</button>
+      <button type="submit" id="export-submit">Exportar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="import-passphrase-dialog">
+  <form id="import-passphrase-form">
+    <h2>Libreta cifrada</h2>
+    <p class="dialog-note">Este archivo está cifrado. Introduce la frase de paso
+       con la que se exportó para importarlo.</p>
+    <label>Frase de paso
+      <input id="import-passphrase" type="password" autocomplete="current-password">
+    </label>
+    <p class="dialog-error" id="import-passphrase-error" role="alert"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="import-passphrase-cancel">Cancelar</button>
+      <button type="submit" id="import-passphrase-submit">Importar</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="entry-dialog">
   <form id="entry-form">
@@ -309,6 +358,10 @@
         «marketing», dentro «contabilidad»… con los nombres que quieras.</li>
     <li><strong>Todo desde ahí:</strong> crear subgrupos y PCs dentro de un grupo,
         renombrar, mover ordenadores entre grupos y conectar.</li>
+    <li><strong>Importar y exportar:</strong> botones ⬇ Importar y ⬆ Exportar en la
+        libreta para llevarla en un archivo JSON entre la web y la app de
+        escritorio, eligiendo la carpeta al exportar. Si quieres, las
+        contraseñas viajan cifradas con una frase de paso que solo tú sabes.</li>
     <li><strong>RDP como Remmina:</strong> si conectas sin usuario ni contraseña y
         el PC exige autenticación previa (NLA), vnsite te las pide en un diálogo
         y reintenta solo, sin parecer que el equipo esté apagado.</li>

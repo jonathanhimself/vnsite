@@ -4,6 +4,11 @@ import {
 } from './clipboard.js';
 import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
 import { buildTree, groupOptions, groupPath } from './groups.js';
+import {
+  isEncryptedExport, hasWebCrypto, encryptAddressBook, decryptAddressBook,
+  pickSaveHandle, writeToHandle, downloadText, hasNativeSave,
+  saveViaNative, saveCapability,
+} from './address-book-crypto.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
 async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
@@ -1151,6 +1156,174 @@ document.addEventListener('keydown', (e) => {
 $('ap-search').addEventListener('input', renderAddressPage);
 $('ap-new-group').addEventListener('click', () => openGroupDialog(null, null));
 $('ap-new-entry').addEventListener('click', () => openEntryDialog());
+
+// ---------- Importar / exportar la libreta en JSON ----------
+// El archivo lleva grupos, subgrupos y ordenadores. Las contraseñas solo
+// viajan si el usuario lo pide y dentro de un sobre cifrado con su frase
+// de paso (AES-GCM + PBKDF2; ver address-book-crypto.js). Al exportar se
+// elige carpeta con showSaveFilePicker donde exista; si no, descarga
+// normal (en la app GTK la intercepta el diálogo nativo de guardar).
+function transferStatus(text, isError = false) {
+  const el = $('ap-transfer-status');
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+  el.hidden = !text;
+}
+
+function clearExportPassphrases() {
+  $('export-passphrase').value = '';
+  $('export-passphrase-2').value = '';
+}
+$('ap-export').addEventListener('click', () => {
+  transferStatus('');
+  $('export-error').textContent = '';
+  $('export-secrets').checked = false;
+  $('export-passphrase-block').hidden = true;
+  $('export-plain-note').hidden = false;
+  clearExportPassphrases();
+  // Avisar antes de exportar si aquí no se podrá elegir carpeta: en
+  // HTTP sobre IP interna no hay showSaveFilePicker (no es contexto
+  // seguro) y el archivo irá a la carpeta de descargas.
+  $('export-save-note').textContent = saveCapability() === 'download'
+    ? 'Ojo: en este navegador/origen no se puede elegir la carpeta '
+      + '(hace falta HTTPS, localhost o la app de escritorio), así que '
+      + 'el JSON se descargará en tu carpeta de descargas.'
+    : 'Podrás elegir la carpeta y el nombre del archivo.';
+  $('export-dialog').showModal();
+});
+$('export-secrets').addEventListener('change', (e) => {
+  $('export-passphrase-block').hidden = !e.target.checked;
+  $('export-plain-note').hidden = e.target.checked;
+  if (e.target.checked) $('export-passphrase').focus();
+});
+$('export-cancel').addEventListener('click', () => {
+  clearExportPassphrases();
+  $('export-dialog').close();
+});
+$('export-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const includeSecrets = $('export-secrets').checked;
+  const passphrase = $('export-passphrase').value;
+  const errorEl = $('export-error');
+  if (includeSecrets && passphrase.length < 8) {
+    errorEl.textContent = 'La frase de paso debe tener al menos 8 caracteres.';
+    return;
+  }
+  if (includeSecrets && passphrase !== $('export-passphrase-2').value) {
+    errorEl.textContent = 'Las dos frases de paso no coinciden.';
+    return;
+  }
+  $('export-dialog').close();
+  clearExportPassphrases();
+  const filename = `vnsite-libreta-${new Date().toISOString().slice(0, 10)}.json`;
+  const nativeSave = hasNativeSave();
+  let handle = null;
+  let pickerFailed = false;
+  if (!nativeSave) {
+    try {
+      // Elegir carpeta justo tras el clic, antes de esperas (activación
+      // del usuario): pedirla después de cifrar puede perder el gesto.
+      handle = await pickSaveHandle(filename);
+    } catch (err) {
+      if (err.name === 'AbortError') { transferStatus('Exportación cancelada.'); return; }
+      handle = null; // sin selector utilizable: descarga normal avisando
+      pickerFailed = true;
+    }
+  }
+  try {
+    let data;
+    if (!includeSecrets) {
+      data = await api('/api/address-book/export');
+    } else if (hasWebCrypto()) {
+      // Cifrado en el cliente: la frase nunca sale del navegador.
+      const plain = await api('/api/address-book/export',
+        { method: 'POST', body: { includeSecrets: true } });
+      data = await encryptAddressBook(plain, passphrase);
+    } else {
+      // Sin WebCrypto (HTTP en IP interna): cifra el propio servidor.
+      data = await api('/api/address-book/export',
+        { method: 'POST', body: { includeSecrets: true, passphrase } });
+    }
+    const text = JSON.stringify(data, null, 2) + '\n';
+    let where;
+    if (nativeSave) {
+      const saved = await saveViaNative(text, filename);
+      where = `en «${saved.name || filename}», en la carpeta que elegiste`;
+    } else if (handle) {
+      await writeToHandle(handle, text);
+      where = `en «${handle.name}», en la carpeta que elegiste`;
+    } else {
+      downloadText(text, filename);
+      where = `en tu carpeta de descargas como «${filename}» `
+        + '(aquí no se puede elegir carpeta: hace falta HTTPS, '
+        + 'localhost o la app de escritorio'
+        + (pickerFailed ? '; el selector del navegador falló' : '') + ')';
+    }
+    transferStatus(includeSecrets
+      ? `Libreta exportada cifrada con tu frase de paso, ${where}. Sin esa frase no se puede importar.`
+      : `Libreta exportada a JSON, ${where}. Las contraseñas guardadas no se incluyen en el archivo: al importarla en otro sitio habrá que volver a introducirlas.`);
+  } catch (err) {
+    if (handle?.remove) { try { await handle.remove(); } catch { /* archivo vacío */ } }
+    if (err.name === 'AbortError') { transferStatus('Exportación cancelada.'); return; }
+    transferStatus(`No se pudo exportar: ${err.message}`, true);
+  }
+});
+
+// Pide la frase de paso de un archivo cifrado; null si cancela.
+function askImportPassphrase() {
+  return new Promise((resolve) => {
+    const dlg = $('import-passphrase-dialog');
+    $('import-passphrase').value = '';
+    $('import-passphrase-error').textContent = '';
+    const done = (value) => {
+      $('import-passphrase').value = '';
+      dlg.close();
+      resolve(value);
+    };
+    $('import-passphrase-cancel').onclick = () => done(null);
+    $('import-passphrase-form').onsubmit = (e) => {
+      e.preventDefault();
+      const value = $('import-passphrase').value;
+      if (!value) {
+        $('import-passphrase-error').textContent = 'Introduce la frase de paso.';
+        return;
+      }
+      done(value);
+    };
+    dlg.showModal();
+    $('import-passphrase').focus();
+  });
+}
+
+$('ap-import').addEventListener('click', () => $('ap-import-file').click());
+$('ap-import-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  transferStatus('');
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { transferStatus('Ese archivo no es un JSON válido; no se ha importado nada.', true); return; }
+  let body = data;
+  if (isEncryptedExport(data)) {
+    const passphrase = await askImportPassphrase();
+    if (passphrase === null) { transferStatus('Importación cancelada.'); return; }
+    if (hasWebCrypto()) {
+      try { body = await decryptAddressBook(data, passphrase); }
+      catch (err) { transferStatus(err.message, true); return; }
+    } else {
+      body = { data, passphrase }; // descifra el servidor
+    }
+  }
+  try {
+    const r = await api('/api/address-book/import', { method: 'POST', body });
+    await loadEntries();
+    const parts = [`${r.entriesImported} ${r.entriesImported === 1 ? 'ordenador importado' : 'ordenadores importados'}`];
+    if (r.groupsCreated) parts.push(`${r.groupsCreated} ${r.groupsCreated === 1 ? 'grupo nuevo' : 'grupos nuevos'}`);
+    if (r.entriesSkipped) parts.push(`${r.entriesSkipped} ${r.entriesSkipped === 1 ? 'duplicado saltado' : 'duplicados saltados'}`);
+    transferStatus(`Importación terminada: ${parts.join(', ')}. Lo que ya tenías no se ha tocado.`);
+  } catch (err) { transferStatus(`No se importó nada: ${err.message}`, true); }
+});
 
 function apButton(label, title, onClick, danger = false) {
   const b = document.createElement('button');
