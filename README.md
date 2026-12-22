@@ -26,9 +26,10 @@ conexión fallará en el handshake y la página mostrará el error.
 ## Libreta de direcciones con grupos
 
 Cada usuario tiene su libreta de ordenadores. Además de la columna lateral
-para conectar rápido, el botón **«Libreta»** encima de esa columna abre la
-página completa de la libreta (se cierra con **«↓ Minimizar»**, o sola al
-abrir una conexión desde ahí), donde los ordenadores se organizan en
+para conectar rápido, el botón **«Libreta»** encima de esa columna despliega la
+libreta como panel deslizante desde la izquierda, hasta unos dos tercios de
+la pantalla (se cierra con **«Cerrar libreta»**, con Esc, pulsando fuera o
+sola al abrir una conexión desde ahí), donde los ordenadores se organizan en
 **grupos y subgrupos anidados sin límite** y con nombres libres (por
 ejemplo «Francia» → «marketing» → «contabilidad» → …). Desde ahí se crean
 grupos, subgrupos y PCs dentro de un grupo, se renombra y se mueve todo
