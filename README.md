@@ -89,6 +89,26 @@ servidor (`user_prefs.whats_new_seen`, con respaldo en localStorage).
 Para anunciar la siguiente novedad: actualizar el texto del diálogo en
 `public/index.html` y cambiar la constante de versión.
 
+## App de escritorio GTK para Debian
+
+Además de la web, este mismo repo (una sola rama `main` para la webapp y
+la app de escritorio) incluye una app GTK4 para Debian, monousuario y sin
+contraseña: la ventana embebe el cliente web de siempre y levanta el
+backend en `127.0.0.1` en modo monousuario, así que VNC, RDP, SSH, la
+libreta y el portapapeles funcionan igual que en la web. Los datos son
+locales, en `~/.local/share/vnsite`, y no se sincronizan con la web.
+
+Construir e instalar el paquete `.deb`:
+
+```sh
+sh gtk/build-deb.sh
+sudo apt install ./vnsite-gtk_0.1.0_amd64.deb
+vnsite-gtk   # o desde el menú de aplicaciones
+```
+
+Detalle de arquitectura, dependencias y límites en
+[gtk/README.md](gtk/README.md).
+
 ## Tests
 
 ```bash
