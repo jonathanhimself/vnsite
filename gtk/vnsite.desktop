@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=vnsite
+Comment=Cliente VNC, RDP y SSH (libreta local, sin contraseña)
+Exec=vnsite-gtk
+Icon=vnsite
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=pro.gutierrez.vnsite

@@ -786,14 +786,14 @@ async function api(path, opts = {}) {
 
 async function initAuth() {
   try {
-    const { user, prefs } = await api('/api/me');
-    onLoggedIn(user, prefs);
+    const { user, prefs, singleUser } = await api('/api/me');
+    onLoggedIn(user, prefs, singleUser);
   } catch {
     $('login-overlay').hidden = false;
     $('login-username').focus();
   }
 }
-function onLoggedIn(user, prefs) {
+function onLoggedIn(user, prefs, singleUser = false) {
   currentUser = user;
   if (prefs) {
     userPrefs = prefs;
@@ -802,7 +802,10 @@ function onLoggedIn(user, prefs) {
   }
   $('login-overlay').hidden = true;
   $('user-chip').textContent = user.username + (user.role === 'admin' ? ' (admin)' : '');
-  $('admin-btn').hidden = user.role !== 'admin';
+  $('admin-btn').hidden = singleUser || user.role !== 'admin';
+  // App de escritorio monousuario: sin login no hay sesión que cerrar.
+  $('logout-btn').hidden = !!singleUser;
+  $('user-chip').hidden = !!singleUser;
   loadEntries();
   maybeShowWhatsNew();
 }

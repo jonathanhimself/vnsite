@@ -129,7 +129,7 @@ export function decryptSecret(stored) {
 
 // Primer admin por entorno si aún no hay usuarios.
 const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-if (userCount === 0) {
+if (userCount === 0 && process.env.VNSITE_SINGLE_USER !== '1') {
   const adminUser = process.env.VNSITE_ADMIN_USER || 'admin';
   const adminPass = process.env.VNSITE_ADMIN_PASSWORD || '';
   if (adminPass) {
@@ -139,6 +139,21 @@ if (userCount === 0) {
   } else {
     console.log('[vnsite] WARNING: sin usuarios y sin VNSITE_ADMIN_PASSWORD; nadie podrá entrar. Define VNSITE_ADMIN_USER/VNSITE_ADMIN_PASSWORD y reinicia.');
   }
+}
+
+// Modo monousuario (app de escritorio GTK): un único usuario local sin
+// contraseña utilizable. La autenticación la da el propio sistema
+// operativo (sesión del usuario) y el servidor solo escucha en loopback;
+// ver VNSITE_SINGLE_USER en server.js.
+export function ensureSingleUser() {
+  let row = db.prepare('SELECT id,username,role FROM users WHERE username=?').get('local');
+  if (!row) {
+    const info = db.prepare('INSERT INTO users(username,password_hash,role) VALUES(?,?,?)')
+      .run('local', hashPassword(crypto.randomBytes(32).toString('base64')), 'user');
+    row = { id: Number(info.lastInsertRowid), username: 'local', role: 'user' };
+    console.log('[vnsite] usuario local monousuario creado');
+  }
+  return row;
 }
 
 export const q = {
