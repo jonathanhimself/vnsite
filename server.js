@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { handleRdpConnection } from './rdp-proxy.js';
 import { handleSshConnection } from './ssh.js';
-import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret, ensureSingleUser } from './db.js';
+import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret, ensureSingleUser, transaction } from './db.js';
+import { buildExport, parseImport, mergeImport, AddressBookImportError } from './address-book-transfer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 6080);
@@ -64,10 +65,10 @@ function json(res, code, obj, extraHeaders = {}) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
   res.end(JSON.stringify(obj));
 }
-function readJson(req) {
+function readJson(req, maxBytes = 262144) {
   return new Promise((resolve, reject) => {
     let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 262144) req.destroy(); });
+    req.on('data', (c) => { body += c; if (body.length > maxBytes) req.destroy(); });
     req.on('end', () => { try { resolve(body ? JSON.parse(body) : {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
@@ -164,6 +165,30 @@ async function handleApi(req, res, url) {
       if (String(b.next || '').length < 8) return json(res, 400, { error: 'La nueva contraseña debe tener al menos 8 caracteres' });
       q.setUserPassword(user.id, hashPassword(String(b.next)));
       return json(res, 200, { ok: true });
+    }
+    if (route === 'GET /api/address-book/export') {
+      const groups = q.listGroups(user.id).map((g) => ({ id: g.id, name: g.name, parentId: g.parent_id ?? null }));
+      const entries = q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite,
+        hasPassword: !!e.has_password, hasSshKey: !!e.has_key, groupId: e.group_id ?? null }));
+      // Sin contraseñas ni claves: ver address-book-transfer.js.
+      return json(res, 200, buildExport(groups, entries));
+    }
+    if (route === 'POST /api/address-book/import') {
+      const b = await readJson(req, 5 * 1024 * 1024);
+      let parsed;
+      try { parsed = parseImport(b); }
+      catch (err) {
+        if (err instanceof AddressBookImportError) return json(res, 400, { error: err.message });
+        throw err;
+      }
+      const existingGroups = q.listGroups(user.id).map((g) => ({ id: g.id, name: g.name, parentId: g.parent_id ?? null }));
+      const existingEntries = q.listEntries(user.id);
+      const summary = transaction(() => mergeImport(parsed, existingGroups, existingEntries, {
+        createGroup: (name, parentId) => Number(q.createGroup({ user_id: user.id, name, parent_id: parentId }).lastInsertRowid),
+        createEntry: (e, groupId) => q.createEntry({ ...e, user_id: user.id, group_id: groupId,
+          password_enc: null, ssh_key_enc: null }),
+      }));
+      return json(res, 200, { ok: true, ...summary });
     }
     if (route === 'GET /api/entries') {
       return json(res, 200, { entries: q.listEntries(user.id).map((e) => ({ ...e, favorite: !!e.favorite, hasPassword: !!e.has_password, hasKey: !!e.has_key, groupId: e.group_id ?? null })) });

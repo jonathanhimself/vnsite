@@ -368,6 +368,14 @@ dialog textarea {
 .ap-title h1 { margin: 0; font-size: 27px; letter-spacing: -.01em; }
 .ap-title p { margin: 5px 0 0; color: #93a5c0; font-size: 14px; }
 .ap-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+#ap-import, #ap-export { background: #26344d; color: #dbe6f5; }
+#ap-import:hover, #ap-export:hover { background: #31435f; }
+.ap-arrow { color: #7fd4ff; font-size: 13px; }
+.ap-transfer-status {
+  margin: 14px 0 0; padding: 10px 14px; border-radius: 10px;
+  background: #14251d; border: 1px solid #24513d; color: #b9ecd2; font-size: 14px;
+}
+.ap-transfer-status.error { background: #2a171d; border-color: #5c2a38; color: #f3c2cd; }
 #ap-new-group { background: #26344d; color: #dbe6f5; }
 #ap-new-group:hover { background: #31435f; }
 #ap-search {

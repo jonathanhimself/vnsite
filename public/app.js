@@ -1152,6 +1152,49 @@ $('ap-search').addEventListener('input', renderAddressPage);
 $('ap-new-group').addEventListener('click', () => openGroupDialog(null, null));
 $('ap-new-entry').addEventListener('click', () => openEntryDialog());
 
+// ---------- Importar / exportar la libreta en JSON ----------
+// El archivo lleva grupos, subgrupos y ordenadores, pero nunca las
+// contraseñas ni claves guardadas (solo se marca que las había).
+function transferStatus(text, isError = false) {
+  const el = $('ap-transfer-status');
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+  el.hidden = !text;
+}
+$('ap-export').addEventListener('click', async () => {
+  transferStatus('');
+  try {
+    const data = await api('/api/address-book/export');
+    const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `vnsite-libreta-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    transferStatus('Libreta exportada a JSON. Las contraseñas guardadas no se incluyen en el archivo: al importarla en otro sitio habrá que volver a introducirlas.');
+  } catch (err) { transferStatus(`No se pudo exportar: ${err.message}`, true); }
+});
+$('ap-import').addEventListener('click', () => $('ap-import-file').click());
+$('ap-import-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  transferStatus('');
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { transferStatus('Ese archivo no es un JSON válido; no se ha importado nada.', true); return; }
+  try {
+    const r = await api('/api/address-book/import', { method: 'POST', body: data });
+    await loadEntries();
+    const parts = [`${r.entriesImported} ${r.entriesImported === 1 ? 'ordenador importado' : 'ordenadores importados'}`];
+    if (r.groupsCreated) parts.push(`${r.groupsCreated} ${r.groupsCreated === 1 ? 'grupo nuevo' : 'grupos nuevos'}`);
+    if (r.entriesSkipped) parts.push(`${r.entriesSkipped} ${r.entriesSkipped === 1 ? 'duplicado saltado' : 'duplicados saltados'}`);
+    transferStatus(`Importación terminada: ${parts.join(', ')}. Lo que ya tenías no se ha tocado.`);
+  } catch (err) { transferStatus(`No se importó nada: ${err.message}`, true); }
+});
+
 function apButton(label, title, onClick, danger = false) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = label; b.title = title;

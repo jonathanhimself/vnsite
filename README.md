@@ -38,6 +38,18 @@ subgrupos y ordenadores suben al grupo padre o quedan sin grupo. Igual en
 la web multiusuario (grupos privados por usuario) y en la app GTK
 monousuario.
 
+### Importar y exportar la libreta (JSON)
+
+En la cabecera del panel de la libreta, **⬆ Exportar** descarga la libreta
+completa (grupos, subgrupos y ordenadores) en un archivo JSON versionado
+(`format: "vnsite-address-book"`, `version: 1`), y **⬇ Importar** la carga
+desde un archivo así, fusionándola con la libreta actual sin borrar nada:
+los grupos cuya ruta ya existe se reutilizan y los ordenadores duplicados
+se saltan, con un resumen al terminar. Las contraseñas y claves SSH
+guardadas **no** viajan en el archivo (solo se marca `hasPassword` /
+`hasSshKey`): al importar en otro sitio hay que volver a introducirlas.
+Sirve para llevar la libreta entre la web y la app de escritorio.
+
 ## Ejecutar
 
 Con Docker:

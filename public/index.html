@@ -114,10 +114,14 @@
         <p id="ap-summary"></p>
       </div>
       <div class="ap-actions">
+        <button id="ap-import" type="button" title="Importar la libreta desde un archivo JSON: se fusiona con la actual, sin borrar nada"><span class="ap-arrow" aria-hidden="true">⬇</span> Importar</button>
+        <button id="ap-export" type="button" title="Exportar la libreta a un archivo JSON. Las contraseñas guardadas no se incluyen en el archivo"><span class="ap-arrow" aria-hidden="true">⬆</span> Exportar</button>
         <button id="ap-new-group" type="button">+ Nuevo grupo</button>
         <button id="ap-new-entry" type="button">+ Nuevo PC</button>
+        <input id="ap-import-file" type="file" accept="application/json,.json" hidden>
       </div>
     </div>
+    <p id="ap-transfer-status" class="ap-transfer-status" role="status" hidden></p>
     <input id="ap-search" type="search" placeholder="Buscar por nombre, IP, usuario o grupo…" autocomplete="off">
     <div id="ap-tree"></div>
     <div id="ap-empty" hidden>
@@ -309,6 +313,9 @@
         «marketing», dentro «contabilidad»… con los nombres que quieras.</li>
     <li><strong>Todo desde ahí:</strong> crear subgrupos y PCs dentro de un grupo,
         renombrar, mover ordenadores entre grupos y conectar.</li>
+    <li><strong>Importar y exportar:</strong> botones ⬇ Importar y ⬆ Exportar en la
+        libreta para llevarla en un archivo JSON entre la web y la app de
+        escritorio. Las contraseñas guardadas no viajan en el archivo.</li>
     <li><strong>RDP como Remmina:</strong> si conectas sin usuario ni contraseña y
         el PC exige autenticación previa (NLA), vnsite te las pide en un diálogo
         y reintenta solo, sin parecer que el equipo esté apagado.</li>

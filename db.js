@@ -184,6 +184,13 @@ export function ensureSingleUser() {
   return row;
 }
 
+// Transacción todo-o-nada (importar la libreta: o entra entera o nada).
+export function transaction(fn) {
+  db.exec('BEGIN');
+  try { const out = fn(); db.exec('COMMIT'); return out; }
+  catch (err) { db.exec('ROLLBACK'); throw err; }
+}
+
 export const q = {
   userByName: (u) => db.prepare('SELECT * FROM users WHERE username=? COLLATE NOCASE').get(u),
   userById: (id) => db.prepare('SELECT id,username,role,created_at FROM users WHERE id=?').get(id),
