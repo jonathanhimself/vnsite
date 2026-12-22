@@ -78,3 +78,25 @@ test('splitRdpUsername: DOMINIO\\usuario y dominio aparte', () => {
   assert.deepEqual(splitRdpUsername(' administrador ', ''),
     { username: 'administrador', domain: '' });
 });
+
+// Caso real 2026-12-22 contra 10.5.10.10: el proxy devolvió el Confirm con
+// Negotiation Failure código 5 (bytes 030000130ed000121234000300080005000000
+// capturados desde staging) y el WASM lanzó un IronError sin .message:
+// kind()===6 (NegotiationFailure) y detalle en backtrace(). Con el código
+// anterior eso era «[object Object]», error genérico y sin diálogo.
+test('IronError real del WASM: kind 6 dispara diálogo de credenciales', () => {
+  const iron = { kind: () => 6, backtrace: () => 'negotiation failure: HYBRID_REQUIRED_BY_SERVER\n  at ...' };
+  assert.equal(classifyRdpError(iron), 'nla-required');
+  assert.equal(shouldPromptRdpCredentials({ mode: 'logon-screen', err: iron }), true);
+  const msg = describeRdpError(iron, { host: '10.5.10.10', port: 3389, hasCredentials: false });
+  assert.match(msg, /exige autenticación previa \(NLA\/CredSSP\)/);
+  assert.doesNotMatch(msg, /object Object|No se pudo conectar por RDP/);
+});
+
+test('IronError: kinds de auth/proxy y objeto sin detalle', () => {
+  for (const k of [1, 2, 3]) assert.equal(classifyRdpError({ kind: () => k }), 'auth');
+  assert.equal(classifyRdpError({ kind: () => 5 }), 'unreachable');
+  assert.equal(shouldPromptRdpCredentials(
+    { mode: 'logon-screen', err: { kind: () => 2 } }), true);
+  assert.doesNotMatch(describeRdpError({ kind: () => 0 }, ctx), /object Object/);
+});

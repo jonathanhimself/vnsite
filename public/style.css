@@ -69,7 +69,7 @@ button:disabled { background: #33415c; color: #93a5c0; cursor: default; }
 }
 /* El estado puede ser un error largo (p. ej. NLA exigido): que se lea entero,
    en varias líneas si hace falta, nunca truncado con ellipsis. */
-#status { margin-left: auto; font-size: 13px; line-height: 1.3; color: #b9c6da; white-space: normal; overflow-wrap: anywhere; max-width: min(560px, 42vw); padding-left: 8px; text-align: right; }
+#status { margin-left: auto; flex: 1 1 220px; min-width: 180px; font-size: 13px; line-height: 1.3; color: #b9c6da; white-space: normal; overflow-wrap: anywhere; max-width: min(560px, 42vw); padding-left: 8px; text-align: right; }
 #status.ok { color: #8fe393; }
 #status.error { color: #ff9c9c; }
 #session-tabs {

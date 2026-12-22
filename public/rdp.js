@@ -52,7 +52,27 @@ const TLS_PATTERNS = [/tls/i, /certificate/i, /handshake failed/i];
 // destino; si el servidor impone NLA, en vez de enseñar un error se piden
 // usuario/contraseña/dominio en un diálogo y se reintenta una vez con
 // CredSSP. Cancelar el diálogo cierra limpio, sin error.
+// IronRDP WASM no lanza un Error con .message: lanza un objeto IronError
+// con kind() (IronErrorKind) y backtrace(). Sin leer eso, String(err) es
+// «[object Object]», ningún patrón casa y el diálogo de credenciales nunca
+// se abría (visto contra 10.5.10.10 el 2026-12-22: error genérico truncado).
+// Kinds: 0 General, 1 WrongPassword, 2 LogonFailure, 3 AccessDenied,
+// 4 RDCleanPath, 5 ProxyConnect, 6 NegotiationFailure.
+export function ironErrorKind(err) {
+  try {
+    if (err && typeof err.kind === 'function') {
+      const k = err.kind();
+      if (typeof k === 'number') return k;
+    }
+  } catch { /* objeto ya liberado */ }
+  return null;
+}
+
 export function classifyRdpError(err) {
+  const kind = ironErrorKind(err);
+  if (kind === 6) return 'nla-required';
+  if (kind === 1 || kind === 2 || kind === 3) return 'auth';
+  if (kind === 5) return 'unreachable';
   const detail = errorText(err);
   if (NLA_PATTERNS.some((re) => re.test(detail))) return 'nla-required';
   if (AUTH_PATTERNS.some((re) => re.test(detail))) return 'auth';
@@ -81,7 +101,19 @@ export function splitRdpUsername(username = '', domain = '') {
 function errorText(err) {
   if (!err) return '';
   if (typeof err === 'string') return err;
-  return String(err.message || err);
+  if (err.message) return String(err.message);
+  // IronError: el detalle vive en backtrace(), no en message.
+  try {
+    if (typeof err.backtrace === 'function') {
+      const bt = String(err.backtrace() || '').trim();
+      // La primera línea suele ser el mensaje; el resto es la pila.
+      if (bt) return bt.split('\n').find((l) => l.trim()) || bt;
+    }
+  } catch { /* objeto ya liberado */ }
+  const kind = ironErrorKind(err);
+  if (kind !== null) return `IronError kind ${kind}`;
+  const s = String(err);
+  return s === '[object Object]' ? '' : s;
 }
 
 // Traduce el error crudo de IronRDP/el proxy a un mensaje claro en español,
@@ -91,23 +123,25 @@ function errorText(err) {
 export function describeRdpError(err, { host = '', port = '', hasCredentials = false } = {}) {
   const detail = errorText(err).trim();
   const target = host ? `${host}:${port}` : 'el destino';
-  const suffix = detail ? ` (${detail.slice(0, 200)})` : '';
-  if (NLA_PATTERNS.some((re) => re.test(detail))) {
+  const suffix = detail && !/^IronError kind \d+$/.test(detail)
+    ? ` (${detail.slice(0, 200)})` : '';
+  const kind = classifyRdpError(err);
+  if (kind === 'nla-required') {
     return `El servidor ${target} exige autenticación previa (NLA/CredSSP): `
       + 'informa usuario y contraseña para conectar. Sin credenciales no puede '
       + 'mostrar su pantalla de inicio de sesión.';
   }
-  if (AUTH_PATTERNS.some((re) => re.test(detail))) {
+  if (kind === 'auth') {
     return hasCredentials
       ? `Autenticación rechazada por ${target}: revisa usuario y contraseña.${suffix}`
       : `El servidor ${target} rechazó la conexión sin credenciales (NLA/CredSSP): `
         + 'informa usuario y contraseña para conectar.';
   }
-  if (UNREACHABLE_PATTERNS.some((re) => re.test(detail))) {
+  if (kind === 'unreachable') {
     return `No se pudo alcanzar ${target}: revisa que el equipo esté encendido, `
       + `la IP y el puerto, y que Escritorio remoto esté activado.${suffix}`;
   }
-  if (TLS_PATTERNS.some((re) => re.test(detail))) {
+  if (kind === 'tls') {
     return `Error de TLS al conectar con ${target}.${suffix}`;
   }
   return `No se pudo conectar por RDP a ${target}.${suffix}`;
