@@ -74,8 +74,8 @@
 <aside id="address-book" aria-label="Libreta de direcciones">
   <div class="ab-head">
     <button id="address-page-btn" class="ab-title-btn" type="button"
-            title="Abrir la libreta de direcciones completa, con grupos"
-            aria-label="Abrir la libreta de direcciones completa, con grupos">
+            title="Abrir la libreta de direcciones, con grupos"
+            aria-label="Abrir la libreta de direcciones, con grupos" aria-expanded="false" aria-controls="address-page">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       Libreta
       <svg class="ab-title-expand" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
@@ -102,12 +102,11 @@
   </div>
 </main>
 </div>
-</div>
-
+<div id="address-page-scrim" hidden></div>
 <section id="address-page" hidden aria-label="Libreta de direcciones">
   <div class="ap-inner">
     <div class="ap-head">
-      <button id="ap-back" type="button" title="Minimizar la libreta y ver las sesiones" aria-label="Minimizar la libreta y ver las sesiones"><span class="ap-minimize-arrow" aria-hidden="true">↓</span> Minimizar</button>
+      <button id="ap-back" type="button" title="Cerrar la libreta y ver las sesiones" aria-label="Cerrar libreta"><span class="ap-close-arrow" aria-hidden="true">←</span> Cerrar libreta</button>
       <div class="ap-title">
         <h1>Libreta de direcciones</h1>
         <p id="ap-summary"></p>
@@ -127,6 +126,9 @@
     </div>
   </div>
 </section>
+</div>
+
+
 
 <div id="login-overlay">
   <form id="login-form">
@@ -294,12 +296,13 @@
     <span class="whats-new-badge">Novedad</span>
   </div>
   <h2 id="whats-new-title">Libreta con grupos</h2>
-  <p class="whats-new-lead">Tu libreta de ordenadores ahora tiene su propia página,
+  <p class="whats-new-lead">Tu libreta de ordenadores ahora se despliega en un panel,
      con <strong>grupos y subgrupos</strong> para organizarla como quieras.</p>
   <ul class="whats-new-list">
-    <li><strong>Botón «Libreta»</strong> encima de la columna izquierda: abre la página
-        completa de la libreta, con buscador; se minimiza con «↓ Minimizar» o sola
-        al abrir una conexión desde ahí.</li>
+    <li><strong>Botón «Libreta»</strong> encima de la columna izquierda: la libreta
+        se desliza desde esa columna hasta dos tercios de la pantalla, con buscador;
+        se cierra con «Cerrar libreta», con <kbd>Esc</kbd> o sola al abrir una
+        conexión desde ahí.</li>
     <li><strong>Grupos anidados sin límite:</strong> por ejemplo «Francia», dentro
         «marketing», dentro «contabilidad»… con los nombres que quieras.</li>
     <li><strong>Todo desde ahí:</strong> crear subgrupos y PCs dentro de un grupo,

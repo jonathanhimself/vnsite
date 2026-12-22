@@ -994,7 +994,7 @@ async function connectEntry(entry) {
     startConnection({ protocol: full.protocol, host: full.host, port: full.port,
       username: full.username || '', password: full.password || '', name: full.name,
       entryId: full.protocol === 'ssh' ? full.id : null });
-    if (!$('address-page').hidden) minimizeAddressPage(); // al conectar, la libreta se minimiza sola
+    if (!$('address-page').hidden) closeAddressPage(); // al conectar, la libreta se cierra sola
     loadEntries(); // refresca orden por último uso
   } catch (err) { setStatus(err.message, 'error'); }
 }
@@ -1090,25 +1090,50 @@ $('save-conn-btn').addEventListener('click', () => {
 });
 
 
-// ---------- Página de libreta con grupos ----------
+// ---------- Panel deslizante de libreta con grupos ----------
 const collapsedGroups = new Set(
   JSON.parse(localStorage.getItem('vnsite-collapsed-groups') || '[]'));
 function saveCollapsed() {
   localStorage.setItem('vnsite-collapsed-groups', JSON.stringify([...collapsedGroups]));
 }
+let addressPageCloseTimer = null;
 function openAddressPage() {
-  $('workspace').hidden = true;
-  $('address-page').hidden = false;
+  clearTimeout(addressPageCloseTimer);
+  const page = $('address-page');
+  const scrim = $('address-page-scrim');
+  page.hidden = false;
+  scrim.hidden = false;
   renderAddressPage();
+  // Un frame con el ancho de la columna (258px) y luego .open lo expande
+  // deslizándose hasta dos tercios de la pantalla.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    page.classList.add('open');
+    scrim.classList.add('open');
+  }));
+  $('address-page-btn').setAttribute('aria-expanded', 'true');
   $('ap-search').focus();
 }
-function minimizeAddressPage() {
-  $('address-page').hidden = true;
-  $('workspace').hidden = false;
-  window.dispatchEvent(new Event('resize'));
+function closeAddressPage() {
+  const page = $('address-page');
+  if (page.hidden) return;
+  const scrim = $('address-page-scrim');
+  page.classList.remove('open');
+  scrim.classList.remove('open');
+  $('address-page-btn').setAttribute('aria-expanded', 'false');
+  clearTimeout(addressPageCloseTimer);
+  addressPageCloseTimer = setTimeout(() => {
+    page.hidden = true;
+    scrim.hidden = true;
+  }, 360);
 }
 $('address-page-btn').addEventListener('click', openAddressPage);
-$('ap-back').addEventListener('click', minimizeAddressPage);
+$('ap-back').addEventListener('click', closeAddressPage);
+$('address-page-scrim').addEventListener('click', closeAddressPage);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('address-page').hidden) return;
+  if (document.querySelector('dialog[open]')) return; // Esc cierra primero el diálogo
+  closeAddressPage();
+});
 $('ap-search').addEventListener('input', renderAddressPage);
 $('ap-new-group').addEventListener('click', () => openGroupDialog(null, null));
 $('ap-new-entry').addEventListener('click', () => openEntryDialog());
@@ -1256,7 +1281,7 @@ function renderEntryRow(entry) {
   connect.type = 'button';
   connect.className = 'ap-connect';
   connect.textContent = 'Conectar';
-  connect.addEventListener('click', () => { minimizeAddressPage(); connectEntry(entry); });
+  connect.addEventListener('click', () => { closeAddressPage(); connectEntry(entry); });
   const actions = document.createElement('div');
   actions.className = 'ap-entry-actions';
   actions.append(

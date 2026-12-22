@@ -139,7 +139,7 @@ dialog input { width: 100%; }
 .screen canvas.rdp-canvas { width: 100%; height: 100%; object-fit: contain; background: #000; outline: none; display: block; }
 
 /* ---------- Libreta de direcciones y usuarios ---------- */
-#workspace { flex: 1; display: flex; min-height: 0; }
+#workspace { flex: 1; display: flex; min-height: 0; position: relative; }
 #main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
 #address-book {
@@ -149,7 +149,7 @@ dialog input { width: 100%; }
 }
 #address-book.collapsed { display: none; }
 .ab-head { display: flex; align-items: center; justify-content: space-between; }
-/* El título «Libreta» de la columna es el botón que abre la página completa */
+/* El título «Libreta» de la columna es el botón que despliega el panel */
 .ab-title-btn {
   display: inline-flex; align-items: center; gap: 7px;
   background: #26344d; color: #eef2f8; font-size: 15px; font-weight: 700;
@@ -317,10 +317,34 @@ dialog textarea {
 #clipboard-panel-copy { padding: 7px 18px; font-size: 14px; }
 #clipboard-panel-done { color: #8fe393; font-size: 13.5px; font-weight: 600; }
 
-/* ---------- Página de libreta con grupos ---------- */
-#address-page { flex: 1; overflow-y: auto; background: #10151d; min-height: 0; }
+/* ---------- Panel deslizante de libreta con grupos ---------- */
+/* Crece desde la columna izquierda hacia la derecha hasta unos dos tercios
+   de la pantalla; la sesión sigue visible, atenuada, en el tercio restante. */
+#address-page-scrim {
+  position: absolute; inset: 0; z-index: 25; background: rgba(4,8,15,.55);
+  opacity: 0; transition: opacity .32s ease;
+}
+#address-page-scrim[hidden] { display: none; }
+#address-page-scrim.open { opacity: 1; }
+#address-page {
+  position: absolute; top: 0; bottom: 0; left: 0; z-index: 30;
+  width: 258px; max-width: 96vw; overflow-y: auto; overflow-x: hidden;
+  background: #10151d; border-right: 2px solid #35507a;
+  box-shadow: 18px 0 44px rgba(0,0,0,.55);
+  transition: width .34s cubic-bezier(.32,.72,.24,1);
+}
 #address-page[hidden] { display: none; }
-.ap-inner { max-width: 980px; margin: 0 auto; padding: 26px 22px 48px; }
+#address-page.open { width: min(66.666vw, 1100px); }
+.ap-inner {
+  width: min(66.666vw, 1100px); max-width: 96vw; min-width: min(620px, 96vw);
+  padding: 26px 26px 48px;
+  opacity: 0; transform: translateX(-14px);
+  transition: opacity .26s ease .05s, transform .3s ease .05s;
+}
+#address-page.open .ap-inner { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  #address-page, #address-page-scrim, .ap-inner { transition: none; }
+}
 .ap-head { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
 #ap-back {
   display: inline-flex; align-items: center; gap: 8px;
@@ -328,8 +352,8 @@ dialog textarea {
   border: 1px solid #35507a; border-radius: 9px;
   transition: background .15s, border-color .15s, color .15s;
 }
-#ap-back .ap-minimize-arrow { font-size: 16px; line-height: 1; color: #a9c7f5; }
-#ap-back:hover .ap-minimize-arrow { color: #fff; }
+#ap-back .ap-close-arrow { font-size: 16px; line-height: 1; color: #a9c7f5; }
+#ap-back:hover .ap-close-arrow { color: #fff; }
 #ap-back:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 1px; }
 #ap-back:hover { background: #31435f; }
 .ap-title { flex: 1; min-width: 220px; }
@@ -406,7 +430,8 @@ dialog textarea {
 }
 .ab-group-path { color: #7e90ab; font-size: 11.5px; margin: -4px 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) {
-  .ap-inner { padding: 18px 12px 40px; }
+  #address-page.open { width: 94vw; }
+  .ap-inner { width: 94vw; padding: 18px 12px 40px; }
   .ap-entry { flex-wrap: wrap; }
   .ap-children { margin-left: 8px; padding-left: 10px; }
   .ap-move { max-width: 150px; }
