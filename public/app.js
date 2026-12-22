@@ -2,6 +2,7 @@ import {
   WHATS_NEW_VERSION, shouldSendToRemote, shouldReceiveFromRemote,
   isPasteShortcut, extractRdpText, shouldShowWhatsNew,
 } from './clipboard.js';
+import { rdpAuthMode, describeRdpError } from './rdp.js';
 
 let RFB = null; // se carga tras el login: /novnc/ exige sesión
 async function loadRFB() { if (!RFB) RFB = (await import('/novnc/core/rfb.js')).default; return RFB; }
@@ -712,7 +713,13 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     builder.authToken('none');
     builder.desktopSize(new mod.DesktopSize(width, height));
     builder.renderCanvas(canvas);
-    builder.extension(new mod.Extension('enable_credssp', true));
+    // Con usuario y contraseña: CredSSP/NLA. Sin alguno de los dos:
+    // sin NLA, solo TLS, para que el destino muestre su pantalla de
+    // inicio de sesión (ver public/rdp.js).
+    const auth = rdpAuthMode(username, password);
+    session.rdpAuthMode = auth.mode;
+    builder.extension(new mod.Extension('enable_tls', true));
+    builder.extension(new mod.Extension('enable_credssp', auth.enableCredssp));
     session.rdpMod = mod;
     // Canal cliprdr: los callbacks se registran siempre y la casilla
     // «Portapapeles» decide en cada momento si se sincroniza o se ignora,
@@ -748,13 +755,15 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     }).catch((err) => {
       if (session.closing) return;
       session.connected = false;
-      session.statusText = `Error RDP en ${session.label}: ${err && err.message ? err.message : err}`;
+      session.statusText = describeRdpError(err,
+        { host, port, hasCredentials: session.rdpAuthMode === 'credssp' });
       session.statusKind = 'error';
       updateUI();
     });
   } catch (err) {
     session.connected = false;
-    session.statusText = `No se pudo conectar por RDP a ${host}:${port}: ${err && err.message ? err.message : err} (revisa IP, puerto, usuario y contraseña)`;
+    session.statusText = describeRdpError(err,
+      { host, port, hasCredentials: session.rdpAuthMode === 'credssp' });
     session.statusKind = 'error';
     updateUI();
   }
