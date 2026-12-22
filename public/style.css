@@ -234,7 +234,15 @@ dialog input { width: 100%; }
 /* Logotipo */
 .logo-img { height: 26px; width: auto; display: block; }
 .login-logo { height: 54px; margin: 0 auto 4px; }
-.placeholder-logo { height: 72px; margin: 0 auto 18px; }
+.placeholder-logo { width: min(78vw, 560px); height: auto; margin: 0 auto 6px; }
+/* Intro: el logo se anima (2,1 s) y el texto blanco aparece después. */
+.intro-text { opacity: 0; animation: intro-text-in .7s ease 1.9s forwards; }
+#placeholder.intro-replay .intro-text { animation: none; opacity: 0; }
+#placeholder.intro-replay.intro-go .intro-text { animation: intro-text-in .7s ease 1.9s forwards; }
+@keyframes intro-text-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .intro-text, #placeholder.intro-replay .intro-text { opacity: 1; animation: none; }
+}
 
 /* ---------- SSH: terminal + explorador de archivos ---------- */
 .proto-pill.ssh { background: #b7791f; }
