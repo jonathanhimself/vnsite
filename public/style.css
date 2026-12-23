@@ -244,7 +244,7 @@ dialog input { width: 100%; }
   .intro-text, #placeholder.intro-replay .intro-text { opacity: 1; animation: none; }
 }
 
-/* Ayuda integrada (solo app de escritorio): flecha con el degradado azul
+/* Ayuda integrada (app de escritorio y webapp, cada una con su manual): flecha con el degradado azul
    de la V del logo, en vaivén lento y suave hacia la palabra «Ayuda». */
 #help-btn {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 14px;

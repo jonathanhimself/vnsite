@@ -1,0 +1,1791 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Manual animado de vnsite — webapp</title>
+<style>
+:root{
+  --bg:#070d18; --bg2:#0b1424; --panel:#101b2e; --panel2:#0d1728; --inset:#081020;
+  --line:#22334f; --line2:#2d4266; --text:#eaf1fb; --muted:#9db0ca; --faint:#6f84a3;
+  --blue:#2478ff; --blue2:#1b63d8; --cyan:#00dada; --teal:#0ea58c; --purple:#8b5cf6;
+  --amber:#e8930c; --red:#e5484d; --green:#2ea36b; --gold:#f5c542;
+  --radius:14px; --shadow:0 18px 50px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:auto}
+body{margin:0;background:radial-gradient(1100px 500px at 75% -10%,#12294d 0%,var(--bg) 55%);color:var(--text);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.55;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button,input,select{font:inherit}
+button{min-height:36px;cursor:pointer}
+a{color:#7db4ff}
+::selection{background:#2456a6}
+
+/* ---------- layout ---------- */
+.progress{position:fixed;inset:0 auto auto 0;height:3px;width:0;background:linear-gradient(90deg,var(--cyan),var(--blue));z-index:60;transition:width .25s}
+.wrap{max-width:1220px;margin:0 auto;padding:0 20px 90px;display:grid;grid-template-columns:252px minmax(0,1fr);gap:34px}
+nav.toc{position:sticky;top:0;height:100dvh;padding:26px 4px 30px 0;overflow-y:auto;scrollbar-width:thin}
+nav.toc .brand .brand-logo{width:148px;height:auto;aspect-ratio:2256/528;display:block}
+nav.toc .brand p{color:var(--muted);font-size:.86rem;margin:8px 0 18px}
+nav.toc .brand .ver{display:inline-block;border:1px solid var(--line2);border-radius:999px;padding:2px 10px;font-size:.78rem;color:var(--cyan)}
+nav.toc ol{list-style:none;margin:14px 0;padding:0;counter-reset:toc}
+nav.toc li{counter-increment:toc}
+nav.toc a{display:flex;gap:10px;align-items:baseline;color:var(--muted);text-decoration:none;padding:7px 10px;border-radius:9px;font-size:.93rem;min-height:36px}
+nav.toc a::before{content:counter(toc,decimal-leading-zero);font-size:.72rem;color:var(--faint);font-variant-numeric:tabular-nums}
+nav.toc a:hover{background:var(--panel);color:var(--text)}
+nav.toc a.active{background:#16305c;color:#fff}
+nav.toc a.active::before{color:var(--cyan)}
+nav.toc .note{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:.85rem;color:var(--muted);background:var(--panel2);margin-top:18px}
+nav.toc .note b{color:var(--text)}
+main{min-width:0;padding-top:26px}
+section{scroll-margin-top:22px;padding:34px 0 8px;border-top:1px solid rgba(45,66,102,.45)}
+section:first-child{border-top:none;padding-top:6px}
+.kicker{color:var(--cyan);font-size:.8rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin:0 0 6px}
+h1{font-size:clamp(1.9rem,4.5vw,2.7rem);line-height:1.12;margin:0 0 12px}
+h2{font-size:clamp(1.45rem,3.4vw,2rem);line-height:1.18;margin:0 0 10px}
+h3{font-size:1.05rem;margin:22px 0 8px}
+p{color:#c9d6ea;max-width:72ch}
+.lead{font-size:1.08rem;color:#d5e1f2}
+.muted{color:var(--muted)} .small{font-size:.88rem}
+strong{color:#fff}
+code{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;background:#0a1526;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.88em;color:#a8d8ff;word-break:break-all}
+kbd{font-family:inherit;background:#1a2a45;border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:0 7px;font-size:.85em}
+ul.tips{padding-left:1.15rem;color:#c9d6ea;max-width:72ch}
+ul.tips li{margin:.4rem 0}
+.callout{border:1px solid var(--line2);background:linear-gradient(180deg,#12233f,#0e1a2f);border-radius:var(--radius);padding:16px 18px;margin:18px 0;max-width:78ch}
+.callout.warn{border-color:#6b4d16;background:linear-gradient(180deg,#2a2110,#1c170c)}
+.callout.good{border-color:#1d5c40;background:linear-gradient(180deg,#0f2a1e,#0c2017)}
+.callout p{margin:.3rem 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.card{border:1px solid var(--line);background:var(--panel2);border-radius:var(--radius);padding:16px 18px}
+.card h3{margin-top:0}
+.card p{font-size:.95rem}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700;letter-spacing:.04em;vertical-align:2px}
+.pill.vnc{background:#3b2a63;color:#c4aefc}.pill.rdp{background:#0b3d35;color:#5eead4}.pill.ssh{background:#4a3208;color:#fbbf24}
+.stepnav{display:flex;justify-content:space-between;gap:12px;margin:30px 0 6px;flex-wrap:wrap}
+.stepnav button{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:11px;padding:9px 16px;font-weight:600}
+.stepnav button:hover{border-color:var(--blue);background:#16305c}
+.stepnav button.next{background:var(--blue);border-color:var(--blue);color:#fff}
+.stepnav button.next:hover{background:var(--blue2)}
+.stepnav button[disabled]{opacity:.35;cursor:default}
+
+/* ---------- mock app window ---------- */
+.demo{margin:20px 0 8px}
+.demo figcaption{color:var(--faint);font-size:.85rem;margin-top:9px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.replay{background:none;border:1px solid var(--line2);color:var(--muted);border-radius:999px;padding:4px 13px;font-size:.82rem;min-height:36px}
+.replay:hover{color:#fff;border-color:var(--blue)}
+.app{position:relative;background:var(--bg2);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow);overflow:hidden;font-size:.9rem}
+.app-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;background:#0e1930;border-bottom:1px solid var(--line)}
+.app-top .logo{height:24px;width:103px;display:block;flex:none}
+.seg{display:flex;background:var(--inset);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+.seg button{background:none;border:none;color:var(--muted);border-radius:7px;padding:4px 13px;font-weight:700;font-size:.83rem;min-height:32px}
+.seg button.on{background:var(--blue);color:#fff}
+.fld{background:var(--inset);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:6px 10px;min-height:34px;font-size:.88rem;min-width:0}
+.fld::placeholder{color:var(--faint)}
+.fld.ip{width:132px}.fld.port{width:64px}.fld.user{width:112px}.fld.pass{width:118px}
+.btn{background:#1a2a45;border:1px solid var(--line2);color:var(--text);border-radius:9px;padding:6px 14px;font-weight:600;font-size:.88rem}
+.btn:hover{border-color:var(--blue)}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.blue:hover{background:var(--blue2)}
+.btn.red{background:#5c1a1d;border-color:#8a2b30;color:#ffb3b5;padding:6px 10px}
+.btn.ghost{background:transparent}
+.btn.sm{padding:3px 11px;font-size:.82rem;min-height:32px}
+.btn.danger{background:transparent;border-color:transparent;color:#f08a8d}
+.check{display:inline-flex;align-items:center;gap:6px;color:#c9d6ea;font-size:.87rem;min-height:36px;cursor:pointer}
+.check input{width:17px;height:17px;accent-color:var(--blue);margin:0}
+.status{margin-left:auto;color:var(--faint);font-size:.84rem;white-space:nowrap}
+.status.err{color:#f08a8d}
+.app-body{display:grid;grid-template-columns:218px minmax(0,1fr);min-height:340px;position:relative}
+.side{border-right:1px solid var(--line);background:#0c1626;padding:12px 10px;display:flex;flex-direction:column;gap:9px}
+.side .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.side .search{width:100%}
+.pc{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:#0f1c31}
+.pc .name{font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.pc .meta{color:var(--muted);font-size:.8rem;margin:2px 0 7px}
+.pc .btn{width:100%}
+.star{color:var(--faint);background:none;border:none;font-size:1rem;padding:2px 5px;min-height:32px}
+.star.on{color:var(--gold)}
+.stage{position:relative;background:radial-gradient(560px 300px at 50% 38%,#0e1d36,#070e1a 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px 26px;overflow:hidden}
+.stage .logo-big{width:min(340px,78%);height:auto;aspect-ratio:2256/528;display:block}
+.stage .intro-svg{aspect-ratio:2256/900}
+.stage h4{font-size:1.35rem;margin:16px 0 8px;color:#fff}
+.stage p{color:var(--muted);font-size:.92rem;max-width:52ch;margin:4px 0}
+.intro-text{opacity:0;transform:translateY(8px);transition:opacity .7s ease,transform .7s ease}
+.intro-text.show{opacity:1;transform:none}
+.hl{outline:2px solid var(--cyan)!important;outline-offset:2px;box-shadow:0 0 0 5px rgba(0,218,218,.16);position:relative;z-index:2}
+.tour-cap{min-height:3.2em;border:1px dashed var(--line2);border-radius:12px;padding:12px 16px;margin-top:12px;color:#d5e1f2;background:var(--panel2);max-width:78ch}
+.tour-cap b{color:var(--cyan)}
+
+/* dialogs & toasts inside mocks */
+.overlay{position:absolute;inset:0;background:rgba(3,7,14,.62);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:8}
+.overlay.open{opacity:1;pointer-events:auto}
+.dialog{background:#101d33;border:1px solid var(--line2);border-radius:15px;padding:20px 22px;width:min(430px,100%);box-shadow:var(--shadow);transform:translateY(14px) scale(.98);transition:transform .32s cubic-bezier(.2,.9,.3,1.2);max-height:100%;overflow-y:auto}
+.overlay.open .dialog{transform:none}
+.dialog h4{margin:0 0 4px;font-size:1.12rem;color:#fff}
+.dialog .sub{color:var(--muted);font-size:.87rem;margin:0 0 12px}
+.dialog label{display:block;color:var(--muted);font-size:.83rem;margin:11px 0 4px}
+.dialog .fld,.dialog select.fld{width:100%}
+.dialog .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap}
+.dialog .check{margin-top:12px;align-items:flex-start}
+.dialog .check input{margin-top:2px;flex:none}
+.toast{position:absolute;left:16px;right:16px;bottom:16px;z-index:9;background:#0f2c1d;border:1px solid #1d5c40;color:#b9f0d2;border-radius:11px;padding:11px 15px;font-size:.89rem;opacity:0;transform:translateY(12px);transition:.35s;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+.toast.err{background:#331416;border-color:#7a2b2e;color:#ffc9ca}
+
+/* libreta panel */
+.libreta{position:absolute;top:0;bottom:0;left:0;width:66.6%;min-width:300px;background:#0c1729;border-right:1px solid var(--line2);z-index:6;
+  transform:translateX(-102%);transition:transform .55s cubic-bezier(.25,.9,.3,1);padding:16px 18px;overflow-y:auto;box-shadow:30px 0 60px rgba(0,0,0,.45)}
+.libreta.open{transform:none}
+.libreta .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.libreta h4{font-size:1.28rem;margin:0;color:#fff}
+.libreta .counts{color:var(--faint);font-size:.83rem;width:100%;margin:-4px 0 4px}
+.libreta .tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.libreta .search{width:100%;margin:12px 0}
+.dim{position:absolute;inset:0;background:rgba(3,7,14,.45);opacity:0;pointer-events:none;transition:opacity .4s;z-index:5}
+.dim.on{opacity:1;pointer-events:auto}
+.group{border:1px solid var(--line);border-radius:12px;margin:10px 0;background:#0e1a2e;overflow:hidden}
+.group>.ghead{display:flex;align-items:center;gap:8px;padding:9px 12px;flex-wrap:wrap}
+.group .gname{font-weight:700;color:#fff}
+.group .count{background:#1a2a45;border-radius:999px;padding:0 8px;font-size:.76rem;color:var(--muted)}
+.group .gtools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.group .kids{padding:2px 10px 10px 26px;display:none}
+.group.open>.kids{display:block}
+.chev{background:none;border:1px solid var(--line2);color:var(--muted);border-radius:7px;width:32px;min-height:32px;padding:0;transition:transform .25s}
+.group.open>.ghead .chev{transform:rotate(90deg)}
+.entry{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:7px 0;background:#0f1e36;flex-wrap:wrap}
+.entry .ename{font-weight:700;color:#fff}
+.entry .emeta{color:var(--muted);font-size:.8rem}
+.entry .etools{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chip{border:1px solid var(--line2);border-radius:7px;padding:2px 9px;font-size:.78rem;color:var(--muted)}
+
+/* tabs / session */
+.tabs{display:flex;gap:6px;align-items:center;padding:8px 12px 0;background:#0c1626;flex-wrap:wrap}
+.tab{display:inline-flex;align-items:center;gap:8px;background:#16263f;border:1px solid var(--line2);border-bottom:none;border-radius:10px 10px 0 0;color:var(--muted);padding:7px 12px;font-size:.86rem;font-weight:600;min-height:36px}
+.tab.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tab .x{background:none;border:none;color:inherit;padding:0 2px;min-height:28px;font-size:.95rem}
+.tab .dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.tab .dot.amber{background:var(--amber)}
+.session{min-height:300px;background:#05090f;position:relative;overflow:hidden}
+.fake-desktop{position:absolute;inset:0;background:linear-gradient(150deg,#123a6b,#0b5e6b 55%,#0a2e4f);padding:20px}
+.fake-desktop .win{background:rgba(10,20,38,.92);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:16px 18px;max-width:420px;color:#eaf1fb;box-shadow:var(--shadow)}
+.fake-desktop .win h5{margin:0 0 6px;font-size:1rem}
+.fake-desktop .win p{color:#bcd2ee;font-size:.88rem;margin:0}
+.fake-desktop .taskbar{position:absolute;left:0;right:0;bottom:0;height:38px;background:rgba(5,10,20,.88);display:flex;align-items:center;gap:14px;padding:0 16px;color:#cfe0f5;font-size:.83rem}
+
+/* terminal / sftp */
+.ssh-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:0;min-height:320px;background:#05090f}
+.term{padding:16px 18px;font-family:ui-monospace,Consolas,monospace;font-size:.86rem;color:#b9f0d2;white-space:pre-wrap;word-break:break-all}
+.term .p{color:#7db4ff}.term .c{color:#eaf1fb}
+.caret{display:inline-block;width:8px;height:1em;background:#b9f0d2;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.sftp{border-left:1px solid var(--line);background:#0a1424;padding:14px 16px}
+.sftp h5{margin:0 0 4px;color:#fff;font-size:.95rem}
+.sftp .path{color:var(--faint);font-size:.8rem;font-family:ui-monospace,Consolas,monospace;margin-bottom:10px;word-break:break-all}
+.file{display:flex;gap:9px;align-items:center;padding:7px 9px;border-radius:8px;color:#d5e1f2;font-size:.88rem;width:100%;background:none;border:none;text-align:left;min-height:36px}
+.file:hover{background:#14263f}
+.file .sz{margin-left:auto;color:var(--faint);font-size:.78rem}
+.file.sel{background:#16305c}
+
+/* save-file dialog mock */
+.filedlg{background:#141c2c;border:1px solid var(--line2);border-radius:14px;width:min(520px,100%);overflow:hidden;box-shadow:var(--shadow)}
+.filedlg .fd-head{padding:13px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.filedlg .fd-head b{color:#fff}
+.filedlg .fd-body{display:grid;grid-template-columns:138px 1fr;min-height:190px}
+.filedlg .fd-side{border-right:1px solid var(--line);padding:10px;background:#101827}
+.filedlg .fd-side div{padding:7px 9px;border-radius:8px;color:var(--muted);font-size:.87rem}
+.filedlg .fd-side div.on{background:#16305c;color:#fff}
+.filedlg .fd-main{padding:12px 16px;color:var(--muted);font-size:.88rem}
+.filedlg .fd-main div{padding:6px 8px;border-radius:7px}
+.filedlg .fd-main div.on{background:#16305c;color:#fff}
+.filedlg .fd-foot{padding:13px 18px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.filedlg .fd-foot .fld{flex:1;min-width:150px}
+
+.formats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+.fmt{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel2);text-align:left;color:var(--text);width:100%}
+.fmt:hover{border-color:var(--blue)}
+.fmt code{display:block;margin:6px 0;font-size:.95rem}
+.fmt span{color:var(--muted);font-size:.87rem}
+.big-note{font-size:1.12rem;border:1px solid #1d5c40;background:linear-gradient(180deg,#0f2a1e,#0a1c13);border-radius:var(--radius);padding:20px 22px;margin:20px 0}
+.big-note p{margin:.35rem 0}
+footer{color:var(--faint);font-size:.88rem;border-top:1px solid rgba(45,66,102,.45);margin-top:44px;padding-top:20px}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease}
+.reveal.in{opacity:1;transform:none}
+
+@media (max-width:920px){
+  .wrap{grid-template-columns:1fr;gap:0;padding:0 14px 80px}
+  nav.toc{position:static;height:auto;padding:16px 0 10px;border-bottom:1px solid var(--line)}
+  nav.toc .brand{display:flex;align-items:center;gap:14px}
+  nav.toc .brand .brand-logo{width:112px}
+  nav.toc .brand p{display:none}
+  nav.toc ol{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+  nav.toc a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:.84rem}
+  nav.toc a::before{display:none}
+  nav.toc .note{display:none}
+  main{padding-top:8px}
+  .cols,.formats{grid-template-columns:1fr}
+  .app-body{grid-template-columns:1fr}
+  .side{border-right:none;border-bottom:1px solid var(--line)}
+  .libreta{width:100%;min-width:0}
+  .ssh-grid{grid-template-columns:1fr}
+  .sftp{border-left:none;border-top:1px solid var(--line)}
+  .status{margin-left:0}
+  .filedlg .fd-body{grid-template-columns:1fr}
+  .filedlg .fd-side{display:flex;flex-wrap:wrap;border-right:none;border-bottom:1px solid var(--line)}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
+  .reveal{opacity:1;transform:none}
+}
+
+/* ---------- webapp: login, cuenta y usuarios ---------- */
+.acct{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acct .who{color:#c9d6ea;font-size:.86rem;white-space:nowrap}
+.acct .who b{color:#fff}
+.login-wrap{display:flex;align-items:center;justify-content:center;padding:34px 18px;min-height:430px;position:relative}
+.login-card{width:min(380px,100%);background:#101d33;border:1px solid var(--line2);border-radius:16px;padding:26px 26px 22px;box-shadow:var(--shadow);text-align:center}
+.login-card .logo-big{margin:0 auto}
+.login-card p.sub{color:var(--muted);margin:10px 0 6px}
+.login-card label{display:block;text-align:left;color:var(--muted);font-size:.83rem;margin:13px 0 4px}
+.login-card .fld{width:100%}
+.login-card .btn{width:100%;margin-top:18px;padding:9px 14px}
+.login-err{color:#f08a8d;font-size:.88rem;min-height:1.3em;margin:12px 0 0}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.shake{animation:shake .45s}
+.badge-new{display:inline-block;background:linear-gradient(90deg,var(--cyan),var(--blue));color:#04101f;font-weight:800;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:2px 10px;vertical-align:2px}
+.users-box{padding:18px;position:relative;min-height:480px}
+.dialog.wide{width:min(680px,100%)}
+.u-create{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;margin:6px 0 16px}
+.u-row{display:grid;grid-template-columns:1fr auto 1fr auto auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.u-row .you{color:var(--cyan);font-size:.78rem;font-weight:700}
+.u-msg{font-size:.88rem;min-height:1.35em;margin:10px 0 0;color:#b9f0d2}
+.u-msg.err{color:#f08a8d}
+.btn[disabled]{opacity:.38;cursor:not-allowed}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.diff .card ul{margin:.4rem 0;padding-left:1.15rem;color:#c9d6ea}
+.diff .card li{margin:.35rem 0}
+@media (max-width:700px){
+  .u-create{grid-template-columns:1fr 1fr}
+  .u-row{grid-template-columns:1fr 1fr}
+  .diff{grid-template-columns:1fr}
+  .acct{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){.shake{animation:none}}
+</style>
+</head>
+<body>
+<!-- Logo vnsite incrustado: el HTML descargado es autocontenido, sin archivos externos -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="vnsite-logo" viewBox="-12 -14 2256 528"><defs><linearGradient id="vn-left" gradientUnits="userSpaceOnUse" x1="125" y1="10" x2="285" y2="475"><stop offset="0" stop-color="#00DAB0"/><stop offset="0.24" stop-color="#00DADA"/><stop offset="0.63" stop-color="#009CEF"/><stop offset="1" stop-color="#006AFF"/></linearGradient><linearGradient id="vn-right" gradientUnits="userSpaceOnUse" x1="456" y1="30" x2="340" y2="498"><stop offset="0" stop-color="#006BFA"/><stop offset="0.28" stop-color="#123BF6"/><stop offset="0.57" stop-color="#3517F2"/><stop offset="1" stop-color="#10058E"/></linearGradient><linearGradient id="vn-bottom" gradientUnits="userSpaceOnUse" x1="235" y1="348" x2="282" y2="488"><stop offset="0" stop-color="#001A88"/><stop offset="0.58" stop-color="#0058DC"/><stop offset="1" stop-color="#0089FF"/></linearGradient><linearGradient id="vn-edge" gradientUnits="userSpaceOnUse" x1="20" y1="10" x2="651" y2="55"><stop offset="0" stop-color="#00FDEA"/><stop offset="0.44" stop-color="#04D9FF"/><stop offset="1" stop-color="#009EFF"/></linearGradient><linearGradient id="vn-shade" gradientUnits="userSpaceOnUse" x1="306" y1="171" x2="432" y2="316"><stop offset="0" stop-color="#002878"/><stop offset="1" stop-color="#071899"/></linearGradient></defs><path fill="url(#vn-right)" d="M51 0H198Q239 0 257 37L331 196L410 40Q430 0 476 0H602C645 0 663 34 644 73L459 451Q436 498 394 498H242Q201 498 179 454L7 73C-10 34 9 0 51 0Z"/><path fill="url(#vn-left)" d="M51 0H198Q239 0 257 37L331 196L261 401L209 489Q190 477 179 454L7 73C-10 34 9 0 51 0Z"/><path fill="url(#vn-edge)" d="M5 68C-9 30 12 0 51 0H198Q239 0 257 37L267 59Q246 14 198 14H52Q2 14 5 68ZM400 60L410 40Q430 0 476 0H602C642 0 662 30 647 65Q652 14 601 14H477Q424 14 400 60Z"/><path fill="url(#vn-shade)" opacity=".74" d="M272 376L229 188Q225 162 248 171L326 206L316 226L382 296Z"/><path fill="url(#vn-bottom)" d="M208 488L280 363L311 330L369 417L243 487Q224 498 208 488Z"/><path fill="white" d="M244 194Q242 179 255 187L416 293Q426 300 413 302L362 310Q354 311 358 318L400 388Q404 395 397 399L373 414Q367 418 363 411L318 341Q314 335 309 341L280 375Q273 383 271 372Z"/><g transform="translate(48 0)" fill="#F5F9FF">
+<path d="M630 159H730L794 338L859 159H961L846 453H774Q743 453 730 422Z"/>
+<path d="M976 453V255Q976 159 1073 159H1160Q1257 159 1257 255V453H1161V269Q1161 244 1135 244H1097Q1072 244 1072 269V453Z"/>
+<path d="M1524 159V234H1386Q1367 234 1367 250Q1367 265 1386 265H1443Q1539 265 1539 357Q1539 453 1443 453H1278V374H1421Q1441 374 1441 358Q1441 343 1421 343H1371Q1273 343 1273 252Q1273 159 1371 159Z"/>
+<path d="M1558 159H1654V453H1558Z"/>
+<circle cx="1606" cy="96" r="51" fill="#00D7EB"/>
+<path d="M1705 86H1801V159H1876V241H1801V345Q1801 374 1830 374H1876V453H1806Q1705 453 1705 353V241H1670V159H1705Z"/>
+<path fill-rule="evenodd" d="M2176 340H1985Q1985 375 2021 375H2168V418Q2168 453 2130 453H2015Q1889 453 1889 324V289Q1889 159 2019 159H2050Q2183 159 2183 285V330Q2183 340 2176 340ZM1985 271H2090Q2090 232 2051 232H2024Q1985 232 1985 271Z"/>
+</g></symbol></svg>
+<div class="progress" id="progress"></div>
+<div class="wrap">
+
+<nav class="toc" aria-label="Índice del manual">
+  <div class="brand">
+    <svg class="brand-logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+    <p>Manual animado de la <strong>webapp</strong> de vnsite, la que vive en el navegador. Toca, prueba y sigue el recorrido: cada ventana de este manual se comporta como la de verdad.</p>
+    <span class="ver">vnsite 0.2.12 · webapp</span>
+  </div>
+  <ol id="tocList">
+    <li><a href="#bienvenida">Bienvenida</a></li>
+    <li><a href="#login">Entrar: login y primer acceso</a></li>
+    <li><a href="#ventana">La ventana de un vistazo</a></li>
+    <li><a href="#conectar">Conectar desde la barra</a></li>
+    <li><a href="#vnc">VNC</a></li>
+    <li><a href="#rdp">RDP y el diálogo NLA</a></li>
+    <li><a href="#ssh">SSH: terminal y archivos</a></li>
+    <li><a href="#pestanas">Pestañas y portapapeles</a></li>
+    <li><a href="#columna">Columna izquierda</a></li>
+    <li><a href="#libreta">La libreta deslizante</a></li>
+    <li><a href="#grupos">Grupos y subgrupos</a></li>
+    <li><a href="#nuevo-pc">Nuevo PC</a></li>
+    <li><a href="#importar-exportar">Importar y exportar</a></li>
+    <li><a href="#usuarios">Gestión de usuarios</a></li>
+    <li><a href="#tu-cuenta">Tu cuenta y tus datos</a></li>
+    <li><a href="#diferencias">Webapp o app: diferencias</a></li>
+  </ol>
+  <div class="note"><b>Con login.</b> Cada cuenta tiene su propia libreta en el servidor. Solo los administradores ven el botón <b>Usuarios</b>.</div>
+</nav>
+
+<main id="main">
+
+<!-- 1 BIENVENIDA -->
+<section id="bienvenida" data-title="Bienvenida">
+  <p class="kicker">1 · Bienvenida</p>
+  <h1>Tu cliente VNC, RDP y SSH, en una sola ventana</h1>
+  <p class="lead">La webapp de vnsite es tu cliente en el navegador para conectarte a otros equipos sin instalar nada: pantalla remota por <strong>VNC</strong> o <strong>RDP</strong> (Windows) y terminal con explorador de archivos por <strong>SSH</strong>. Tras entrar con tu cuenta te recibe su intro animada, igual que esta:</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="stage" style="min-height:380px">
+        <span id="introLogo"><svg class="logo-big intro-svg" viewBox="0 0 2256 900" role="img" aria-label="Logo animado de vnsite">
+<title>Logo animado de vnsite</title>
+<defs><linearGradient id="intro-left" gradientUnits="userSpaceOnUse" x1="125" y1="10" x2="285" y2="475"><stop offset="0" stop-color="#00DAB0"/><stop offset="0.24" stop-color="#00DADA"/><stop offset="0.63" stop-color="#009CEF"/><stop offset="1" stop-color="#006AFF"/></linearGradient><linearGradient id="intro-right" gradientUnits="userSpaceOnUse" x1="456" y1="30" x2="340" y2="498"><stop offset="0" stop-color="#006BFA"/><stop offset="0.28" stop-color="#123BF6"/><stop offset="0.57" stop-color="#3517F2"/><stop offset="1" stop-color="#10058E"/></linearGradient><linearGradient id="intro-bottom" gradientUnits="userSpaceOnUse" x1="235" y1="348" x2="282" y2="488"><stop offset="0" stop-color="#001A88"/><stop offset="0.58" stop-color="#0058DC"/><stop offset="1" stop-color="#0089FF"/></linearGradient><linearGradient id="intro-edge" gradientUnits="userSpaceOnUse" x1="20" y1="10" x2="651" y2="55"><stop offset="0" stop-color="#00FDEA"/><stop offset="0.44" stop-color="#04D9FF"/><stop offset="1" stop-color="#009EFF"/></linearGradient><linearGradient id="intro-shade" gradientUnits="userSpaceOnUse" x1="306" y1="171" x2="432" y2="316"><stop offset="0" stop-color="#002878"/><stop offset="1" stop-color="#071899"/></linearGradient>
+<clipPath id="intro-window" clipPathUnits="userSpaceOnUse"><path d="M651 -20H2600V520H415Z"/></clipPath></defs>
+<style>
+.vn-ink{fill:#F5F9FF}
+.vn-pulse,.vn-rays,.vn-rim{opacity:0}
+.vn-slide{transform-origin:0 0;animation:vn-slide 2100ms linear both}
+@keyframes vn-slide{
+0.00000%{transform:translateX(791px);}
+60.95238%{transform:translateX(791px);animation-timing-function:cubic-bezier(.27,.01,.16,1);}
+97.61905%{transform:translateX(0px);}
+100.00000%{transform:translateX(0px);}
+}
+.vn-word{transform-origin:0 0;animation:vn-word 2100ms linear both}
+@keyframes vn-word{
+0.00000%{transform:translateX(-1775px);}
+60.95238%{transform:translateX(-1775px);animation-timing-function:cubic-bezier(.27,.01,.16,1);}
+97.61905%{transform:translateX(0px);}
+100.00000%{transform:translateX(0px);}
+}
+.vn-spin{transform-origin:325px 249px;animation:vn-spin 2100ms linear both}
+@keyframes vn-spin{
+0.00000%{transform:rotate(-805deg) scale(.64);opacity:0;animation-timing-function:cubic-bezier(.28,.39,.61,.72);}
+4.38095%{transform:rotate(-646deg) scale(.9);opacity:1;animation-timing-function:cubic-bezier(.29,.635,.55,1);}
+41.14286%{transform:rotate(5deg) scale(1);opacity:1;animation-timing-function:ease-in-out;}
+48.09524%{transform:rotate(0deg) scale(1);opacity:1;}
+100.00000%{transform:rotate(0deg) scale(1);opacity:1;}
+}
+.vn-fold{transform-origin:0 0;animation:vn-fold 2100ms linear both}
+@keyframes vn-fold{
+0.00000%{opacity:0;}
+48.80952%{opacity:0;}
+56.90476%{opacity:1;}
+100.00000%{opacity:1;}
+}
+.vn-press{transform-origin:325px 249px;animation:vn-press 2100ms linear both}
+@keyframes vn-press{
+0.00000%{transform:scale(1);}
+56.42857%{transform:scale(1);animation-timing-function:ease-in;}
+59.52381%{transform:scale(.938);animation-timing-function:ease-out;}
+64.76190%{transform:scale(1.023);animation-timing-function:ease-in-out;}
+71.42857%{transform:scale(1);}
+100.00000%{transform:scale(1);}
+}
+.vn-pointer{transform-origin:246px 185px;animation:vn-pointer 2100ms linear both}
+@keyframes vn-pointer{
+0.00000%{transform:translate(595px,340px) rotate(9deg) scale(1.2);opacity:0;}
+37.61905%{transform:translate(595px,340px) rotate(9deg) scale(1.2);opacity:0;animation-timing-function:ease-in;}
+41.80952%{transform:translate(482px,238px) rotate(5deg) scale(1.16);opacity:1;animation-timing-function:cubic-bezier(.18,.58,.35,1);}
+55.23810%{transform:translate(0px,0px) rotate(0deg) scale(1);opacity:1;}
+56.42857%{transform:scale(1);opacity:1;animation-timing-function:ease-in;}
+59.52381%{transform:scale(.82);opacity:1;animation-timing-function:ease-out;}
+64.28571%{transform:scale(1.045);opacity:1;animation-timing-function:ease-in-out;}
+70.00000%{transform:scale(1);opacity:1;}
+100.00000%{transform:scale(1);opacity:1;}
+}
+.vn-rim{transform-origin:0 0;animation:vn-rim 2100ms linear both}
+@keyframes vn-rim{
+0.00000%{opacity:1;}
+45.71429%{opacity:1;}
+52.38095%{opacity:0;}
+100.00000%{opacity:0;}
+}
+.vn-pulse{transform-origin:246px 185px;animation:vn-pulse 2100ms linear both}
+@keyframes vn-pulse{
+0.00000%{transform:scale(.08);opacity:0;}
+57.14286%{transform:scale(.08);opacity:0;}
+59.04762%{transform:scale(.23);opacity:0.97;animation-timing-function:cubic-bezier(.08,.55,.3,1);}
+73.33333%{transform:scale(1.12);opacity:0;}
+100.00000%{transform:scale(1.12);opacity:0;}
+}
+.vn-rays{transform-origin:246px 185px;animation:vn-rays 2100ms linear both}
+@keyframes vn-rays{
+0.00000%{transform:scale(.5);opacity:0;}
+57.61905%{transform:scale(.5);opacity:0;}
+60.00000%{transform:scale(.85);opacity:1;animation-timing-function:ease-out;}
+69.52381%{transform:scale(1.65);opacity:0;}
+100.00000%{transform:scale(1.65);opacity:0;}
+}
+
+@media (prefers-reduced-motion: reduce){#introLogo svg *{animation:none!important}}
+</style>
+<g transform="translate(12 201)"><g class="vn-slide">
+<g clip-path="url(#intro-window)"><g class="vn-word"><g transform="translate(48 0)" class="vn-ink">
+<path d="M630 159H730L794 338L859 159H961L846 453H774Q743 453 730 422Z"/>
+<path d="M976 453V255Q976 159 1073 159H1160Q1257 159 1257 255V453H1161V269Q1161 244 1135 244H1097Q1072 244 1072 269V453Z"/>
+<path d="M1524 159V234H1386Q1367 234 1367 250Q1367 265 1386 265H1443Q1539 265 1539 357Q1539 453 1443 453H1278V374H1421Q1441 374 1441 358Q1441 343 1421 343H1371Q1273 343 1273 252Q1273 159 1371 159Z"/>
+<path d="M1558 159H1654V453H1558Z"/>
+<circle cx="1606" cy="96" r="51" fill="#00D7EB"/>
+<path d="M1705 86H1801V159H1876V241H1801V345Q1801 374 1830 374H1876V453H1806Q1705 453 1705 353V241H1670V159H1705Z"/>
+<path fill-rule="evenodd" d="M2176 340H1985Q1985 375 2021 375H2168V418Q2168 453 2130 453H2015Q1889 453 1889 324V289Q1889 159 2019 159H2050Q2183 159 2183 285V330Q2183 340 2176 340ZM1985 271H2090Q2090 232 2051 232H2024Q1985 232 1985 271Z"/>
+</g></g></g>
+<g class="vn-press">
+<g class="vn-spin"><path fill="url(#intro-right)" d="M51 0H198Q239 0 257 37L331 196L410 40Q430 0 476 0H602C645 0 663 34 644 73L459 451Q436 498 394 498H242Q201 498 179 454L7 73C-10 34 9 0 51 0Z"/><path fill="url(#intro-left)" d="M51 0H198Q239 0 257 37L331 196L261 401L209 489Q190 477 179 454L7 73C-10 34 9 0 51 0Z"/><path fill="url(#intro-edge)" d="M5 68C-9 30 12 0 51 0H198Q239 0 257 37L267 59Q246 14 198 14H52Q2 14 5 68ZM400 60L410 40Q430 0 476 0H602C642 0 662 30 647 65Q652 14 601 14H477Q424 14 400 60Z"/><g class="vn-fold"><path fill="url(#intro-shade)" opacity=".74" d="M272 376L229 188Q225 162 248 171L326 206L316 226L382 296Z"/><path fill="url(#intro-bottom)" d="M208 488L280 363L311 330L369 417L243 487Q224 498 208 488Z"/></g></g>
+<g class="vn-pulse" fill="none" stroke="#62F6FD" stroke-width="8"><circle cx="246" cy="185" r="141"/></g>
+<g class="vn-rays" stroke="white" stroke-width="12" stroke-linecap="round" fill="none"><path d="M190 144L152 116M236 115L230 73M175 191L136 196"/></g>
+<g class="vn-pointer"><g class="vn-rim" stroke="#0D2758" stroke-linejoin="round" stroke-width="18"><path fill="white" d="M244 194Q242 179 255 187L416 293Q426 300 413 302L362 310Q354 311 358 318L400 388Q404 395 397 399L373 414Q367 418 363 411L318 341Q314 335 309 341L280 375Q273 383 271 372Z"/></g><path fill="white" d="M244 194Q242 179 255 187L416 293Q426 300 413 302L362 310Q354 311 358 318L400 388Q404 395 397 399L373 414Q367 418 363 411L318 341Q314 335 309 341L280 375Q273 383 271 372Z"/></g>
+</g></g></g></svg></span>
+        <div class="intro-text" id="introText">
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Elige <strong>VNC</strong>, <strong>RDP</strong> o <strong>SSH</strong>, introduce la IP del equipo y pulsa <strong>Conectar</strong>. El puerto habitual es el 5900 para VNC, el 3389 para RDP y el 22 para SSH.</p>
+        </div>
+      </div>
+    </div>
+    <figcaption>Así te recibe la webapp tras el login: logo animado y, después, el texto de bienvenida. <button class="replay" type="button" id="replayIntro">↻ Repetir la intro</button></figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="card"><h3>Entrada con tu cuenta</h3><p>La webapp pide <strong>login obligatorio</strong>: cada persona entra con su usuario y su contraseña y ve <strong>solo su libreta</strong>, tal y como la dejó (sección 2).</p></div>
+    <div class="card"><h3>Todo queda en el servidor</h3><p>Tu libreta, tus grupos y tus preferencias viven <strong>en el servidor, ligados a tu cuenta</strong>: entras desde cualquier navegador y ahí están. Nadie más ve lo tuyo.</p></div>
+  </div>
+  <p>Este manual se recorre <strong>paso a paso</strong> con los botones de abajo, o saltando a la sección que necesites desde el índice. Las ventanas son simulaciones: puedes pulsar sus botones sin miedo, no se conecta a ningún equipo de verdad.</p>
+</section>
+
+
+<!-- 2 LOGIN -->
+<section id="login" data-title="Entrar: login y primer acceso">
+  <p class="kicker">2 · Acceso</p>
+  <h2>Entrar: login y primer acceso</h2>
+  <p>Al abrir la webapp lo primero que ves es la pantalla de entrada: el logo, el texto «<strong>Entra con tu cuenta para ver tu libreta de PCs.</strong>» y los campos <strong>Usuario</strong> y <strong>Contraseña</strong>. Pruébala: entra con cualquier nombre y una contraseña de 8 o más caracteres… o equivócate a propósito con una corta.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="login-wrap" id="loginWrap">
+        <form class="login-card" id="loginForm">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <p class="sub">Entra con tu cuenta para ver tu libreta de PCs.</p>
+          <label for="loginUser">Usuario</label>
+          <input class="fld" id="loginUser" value="ana" autocomplete="username">
+          <label for="loginPass">Contraseña</label>
+          <input class="fld" id="loginPass" type="password" placeholder="Tu contraseña" autocomplete="current-password">
+          <button class="btn blue" type="submit">Entrar</button>
+          <p class="login-err" id="loginErr" aria-live="polite"></p>
+        </form>
+      </div>
+      <div id="loginDone" hidden>
+        <div class="app-top">
+          <svg class="logo" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <div class="seg"><button type="button">VNC</button><button type="button" class="on">RDP</button><button type="button">SSH</button></div>
+          <input class="fld ip" value="192.168.1.50" aria-label="IP o host">
+          <button class="btn blue" type="button">Conectar</button>
+          <span class="acct"><span class="who" id="loginWho"><b>ana</b> (admin)</span>
+          <button class="btn sm" type="button" id="loginUsersBtn" data-go="usuarios">Usuarios</button>
+          <button class="btn sm" type="button" id="loginOutBtn">Salir</button></span>
+        </div>
+        <div class="stage" style="min-height:300px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p id="loginDoneText">Ya estás dentro: arriba a la derecha, tu cuenta. Tu libreta te espera en la columna izquierda.</p>
+        </div>
+      </div>
+        <div class="overlay" id="newsOverlay" role="dialog" aria-label="Novedades">
+          <div class="dialog">
+            <h4><span class="badge-new">Novedad</span></h4>
+            <p class="sub" style="margin-top:10px">La libreta ahora se puede exportar e importar en JSON, también cifrada con frase de paso. Lo tienes en la sección 13 de este manual.</p>
+            <div class="actions"><button class="btn blue" type="button" id="newsOk">Entendido</button></div>
+          </div>
+        </div>
+    </div>
+    <figcaption>Si la contraseña falla verás «Usuario o contraseña incorrectos». Al entrar bien, la intro y tu ventana. Prueba también a entrar como «luis» (usuario normal): no tendrá botón Usuarios.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="card"><h3>El primer acceso</h3><p>El <strong>primer administrador</strong> se crea al desplegar el servidor: es la cuenta inicial definida en la instalación. Con ella se entra la primera vez y, desde el botón <strong>Usuarios</strong>, se crean el resto de cuentas (sección 14).</p></div>
+    <div class="card"><h3>Tu cuenta, arriba a la derecha</h3><p>Verás el <strong>nombre de tu cuenta</strong> —con «<strong>(admin)</strong>» si eres administrador—, el botón <strong>Usuarios</strong> solo si eres admin, y <strong>Salir</strong> para cerrar la sesión y volver a esta pantalla.</p></div>
+  </div>
+  <div class="callout"><p><strong>Diálogo de novedades:</strong> la primera vez que entras tras un despliegue con novedades aparece un cuadro con la insignia <span class="badge-new">Novedad</span> y el botón <strong>Entendido</strong>, como el de la simulación. Se muestra <strong>una sola vez por usuario</strong>: cada cuenta lo ve en su primer acceso tras el despliegue, y no vuelve a salir.</p></div>
+</section>
+
+<!-- 3 VENTANA -->
+<section id="ventana" data-title="La ventana de un vistazo">
+  <p class="kicker">3 · La ventana</p>
+  <h2>La ventana de un vistazo</h2>
+  <p>Todo ocurre en una ventana con tres zonas: la <strong>barra superior</strong> para conectar —con tu cuenta, <strong>Usuarios</strong> si eres admin y <strong>Salir</strong> a la derecha—, la <strong>columna izquierda</strong> con tus favoritos y el <strong>área central</strong>, donde vive cada sesión en su pestaña. Sigue el recorrido iluminado:</p>
+
+  <figure class="demo">
+    <div class="app" id="tourApp">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <div class="seg" data-tour="proto"><button type="button">VNC</button><button type="button" class="on">RDP</button><button type="button">SSH</button></div>
+        <input class="fld ip" data-tour="ip" value="192.168.1.50" aria-label="IP o host">
+        <input class="fld port" data-tour="port" value="3389" aria-label="Puerto">
+        <input class="fld user" data-tour="user" placeholder="Usuario" aria-label="Usuario">
+        <input class="fld pass" data-tour="pass" type="password" placeholder="Contraseña" aria-label="Contraseña">
+        <button class="btn blue" type="button" data-tour="connect">Conectar</button>
+        <button class="btn red" type="button" data-tour="off" title="Desconectar" aria-label="Desconectar">⏻</button>
+        <label class="check" data-tour="view"><input type="checkbox"> Solo ver</label>
+        <label class="check" data-tour="clip"><input type="checkbox" checked> Portapapeles</label>
+        <select class="fld" data-tour="quality" aria-label="Calidad"><option>Alta</option></select>
+        <button class="btn" type="button" data-tour="star" title="Guardar como favorito" aria-label="Guardar como favorito">★</button>
+        <span class="status">Sin conexión</span>
+        <span class="acct"><span class="who"><b>ana</b> (admin)</span><button class="btn sm" type="button">Usuarios</button><button class="btn sm" type="button">Salir</button></span>
+      </div>
+      <div class="app-body">
+        <div class="side" data-tour="side">
+          <div class="row"><button class="btn sm" type="button">▤ Libreta ⤢</button><button class="btn blue sm" type="button">+ Nuevo PC</button></div>
+          <input class="fld search" placeholder="Buscar persona o IP…" aria-label="Buscar persona o IP">
+          <div class="pc"><div class="name">PC de Ana <span class="star on">★</span></div><div class="meta"><span class="pill rdp">RDP</span> 192.168.1.50:3389 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+          <div class="pc"><div class="name">Servidor casa <span class="star">☆</span></div><div class="meta"><span class="pill ssh">SSH</span> 192.168.1.10:22 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+        </div>
+        <div class="stage" data-tour="stage">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Aquí aparecerá la sesión cuando conectes.</p>
+        </div>
+      </div>
+    </div>
+    <div class="tour-cap" id="tourCap" aria-live="polite"></div>
+    <figcaption><button class="replay" type="button" id="replayTour">↻ Repetir el recorrido</button></figcaption>
+  </figure>
+</section>
+
+<!-- 3 CONECTAR -->
+<section id="conectar" data-title="Conectar desde la barra">
+  <p class="kicker">4 · Conexión rápida</p>
+  <h2>Conectar desde la barra superior</h2>
+  <p>Para un equipo que no está en tu libreta, la barra superior basta. Pruébalo en esta simulación: cambia de protocolo y mira cómo se ajustan el puerto y los campos.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <div class="seg" id="qSeg"><button type="button" data-p="vnc">VNC</button><button type="button" data-p="rdp" class="on">RDP</button><button type="button" data-p="ssh">SSH</button></div>
+        <input class="fld ip" id="qIp" placeholder="IP o host" value="192.168.1.50" aria-label="IP o host">
+        <input class="fld port" id="qPort" value="3389" aria-label="Puerto">
+        <input class="fld user" id="qUser" placeholder="Usuario" aria-label="Usuario">
+        <input class="fld pass" id="qPass" type="password" placeholder="Contraseña" aria-label="Contraseña">
+        <button class="btn" type="button" id="qKey" hidden>🔑 Clave</button>
+        <button class="btn blue" type="button" id="qConnect">Conectar</button>
+        <button class="btn red" type="button" id="qOff" title="Desconectar" aria-label="Desconectar">⏻</button>
+        <label class="check"><input type="checkbox" id="qView"> Solo ver</label>
+        <label class="check"><input type="checkbox" id="qClip" checked> Portapapeles</label>
+        <select class="fld" aria-label="Calidad"><option>Alta</option></select>
+        <span class="status" id="qStatus">Sin conexión</span>
+      </div>
+      <div class="session" id="qStage">
+        <div class="stage" style="min-height:300px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p id="qHint">RDP: puerto 3389. Puedes conectar con usuario y contraseña, o sin ellos y que te los pida el equipo.</p>
+        </div>
+      </div>
+    </div>
+    <figcaption>Simulación: pulsa Conectar y observa el estado. El botón ⏻ desconecta la sesión activa.</figcaption>
+  </figure>
+
+  <ol class="tips" style="padding-left:1.3rem">
+    <li><strong>Elige el protocolo</strong> — VNC, RDP o SSH. El puerto se rellena solo con el habitual: <strong>5900</strong>, <strong>3389</strong> o <strong>22</strong>. Cámbialo si tu equipo usa otro.</li>
+    <li><strong>Escribe la IP o el host</strong> del equipo. Usuario y contraseña dependen del protocolo (en las tres secciones siguientes tienes el detalle).</li>
+    <li><strong>Pulsa Conectar.</strong> La sesión se abre en una pestaña en el área central; arriba a la derecha verás el estado y, si algo falla, el motivo en rojo.</li>
+  </ol>
+  <div class="cols">
+    <div class="card"><h3>Solo ver</h3><p>Marca <strong>Solo ver</strong> para mirar la pantalla remota sin poder tocar nada: ni ratón ni teclado llegan al otro equipo. Ideal para supervisar o enseñar.</p></div>
+    <div class="card"><h3>Portapapeles y calidad</h3><p>Con <strong>Portapapeles</strong> activado, copiar y pegar funciona entre tu equipo y el remoto (VNC y RDP). El selector de <strong>calidad</strong> ajusta la imagen a tu conexión: bájala si la red va lenta.</p></div>
+  </div>
+</section>
+
+<!-- 4 VNC -->
+<section id="vnc" data-title="VNC">
+  <p class="kicker">5 · Protocolo</p>
+  <h2><span class="pill vnc">VNC</span> Pantalla remota clásica</h2>
+  <p>VNC sirve para ver y controlar el escritorio de otro equipo, sea cual sea su sistema. En vnsite conectas con la IP y el puerto <strong>5900</strong>, sin preocuparte de credenciales por adelantado: <strong>si el servidor VNC las pide, te las pregunta durante la conexión</strong>, en un diálogo como este.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <div class="seg"><button type="button" class="on">VNC</button><button type="button">RDP</button><button type="button">SSH</button></div>
+        <input class="fld ip" value="192.168.1.60" aria-label="IP o host">
+        <input class="fld port" value="5900" aria-label="Puerto">
+        <button class="btn blue" type="button" id="vncConnect">Conectar</button>
+        <label class="check"><input type="checkbox"> Solo ver</label>
+        <label class="check"><input type="checkbox" checked> Portapapeles</label>
+        <span class="status" id="vncStatus">Sin conexión</span>
+      </div>
+      <div class="session" id="vncStage">
+        <div class="stage" style="min-height:300px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Pulsa Conectar: este servidor de ejemplo pide credenciales.</p>
+        </div>
+        <div class="overlay" id="vncOverlay" role="dialog" aria-label="Credenciales VNC">
+          <form class="dialog" id="vncForm">
+            <h4>Credenciales VNC</h4>
+            <p class="sub">El servidor 192.168.1.60 pide identificación para entrar.</p>
+            <label for="vncUser">Usuario</label>
+            <input class="fld" id="vncUser" autocomplete="off" placeholder="Usuario VNC">
+            <label for="vncPass">Contraseña</label>
+            <input class="fld" id="vncPass" type="password" placeholder="Contraseña VNC">
+            <div class="actions">
+              <button class="btn" type="button" data-close="vncOverlay">Cancelar</button>
+              <button class="btn blue" type="submit">Conectar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <figcaption>El diálogo solo aparece si el servidor lo exige; si no pide nada, entras directamente.</figcaption>
+  </figure>
+
+  <ul class="tips">
+    <li>Si guardas el PC en la libreta con su contraseña, se guarda <strong>cifrada</strong> y ya no te la pedirá (sección 12).</li>
+    <li>Con <strong>Solo ver</strong> puedes mirar sin interferir; con <strong>Portapapeles</strong>, copiar texto entre ambos equipos.</li>
+  </ul>
+</section>
+
+<!-- 5 RDP -->
+<section id="rdp" data-title="RDP y el diálogo NLA">
+  <p class="kicker">6 · Protocolo</p>
+  <h2><span class="pill rdp">RDP</span> Escritorio remoto de Windows</h2>
+  <p>RDP es el escritorio remoto de Windows (puerto <strong>3389</strong>). Tienes dos caminos, como en Remmina o en el cliente de Microsoft:</p>
+  <div class="cols">
+    <div class="card"><h3>Con credenciales en la barra</h3><p>Rellena <strong>Usuario</strong> y <strong>Contraseña</strong> arriba antes de conectar y entrarás directo a la sesión de Windows.</p></div>
+    <div class="card"><h3>Sin credenciales</h3><p>Deja los campos vacíos y pulsa <strong>Conectar</strong>. Si el PC exige identificación previa (NLA), vnsite te la pedirá con su diálogo <strong>Credenciales RDP</strong>; si no la exige, verás la pantalla de inicio de sesión de Windows.</p></div>
+  </div>
+  <p>Pruébalo: conecta sin usuario ni contraseña y responde al diálogo.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <div class="seg"><button type="button">VNC</button><button type="button" class="on">RDP</button><button type="button">SSH</button></div>
+        <input class="fld ip" value="192.168.1.50" aria-label="IP o host">
+        <input class="fld port" value="3389" aria-label="Puerto">
+        <input class="fld user" id="rdpTopUser" placeholder="Usuario" aria-label="Usuario">
+        <input class="fld pass" id="rdpTopPass" type="password" placeholder="Contraseña" aria-label="Contraseña">
+        <button class="btn blue" type="button" id="rdpConnect">Conectar</button>
+        <label class="check"><input type="checkbox"> Solo ver</label>
+        <label class="check"><input type="checkbox" checked> Portapapeles</label>
+        <span class="status" id="rdpStatus">Sin conexión</span>
+      </div>
+      <div class="session" id="rdpStage">
+        <div class="stage" style="min-height:320px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Este PC de ejemplo impone NLA: pedirá credenciales antes de mostrar el escritorio.</p>
+        </div>
+        <div class="overlay" id="rdpOverlay" role="dialog" aria-label="Credenciales RDP">
+          <form class="dialog" id="rdpForm">
+            <h4>Credenciales RDP</h4>
+            <p class="sub">El equipo 192.168.1.50 exige identificación (NLA) antes de conectar.</p>
+            <label for="rdpUser">Usuario</label>
+            <input class="fld" id="rdpUser" autocomplete="off" placeholder="DOMINIO\usuario">
+            <label for="rdpPass">Contraseña</label>
+            <input class="fld" id="rdpPass" type="password" placeholder="Contraseña de Windows">
+            <div class="actions">
+              <button class="btn" type="button" data-close="rdpOverlay">Cancelar</button>
+              <button class="btn blue" type="submit">Conectar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <figcaption>El diálogo Credenciales RDP aparece solo cuando el PC impone NLA y faltan las credenciales.</figcaption>
+  </figure>
+
+  <h3>Cómo escribir el usuario</h3>
+  <p>Según dónde viva la cuenta, el usuario se escribe de una de estas tres maneras. Toca cada formato para verlo puesto en el diálogo:</p>
+  <div class="formats">
+    <button class="fmt" type="button" data-fmt="EMPRESA\ana"><strong>Cuenta de dominio</strong><code>DOMINIO\usuario</code><span>La cuenta pertenece al dominio de la empresa.</span></button>
+    <button class="fmt" type="button" data-fmt=".\ana"><strong>Cuenta local del PC</strong><code>.\usuario</code><span>El punto significa «este equipo»: cuenta creada en ese PC.</span></button>
+    <button class="fmt" type="button" data-fmt="ana@empresa.local"><strong>Formato correo</strong><code>usuario@dominio</code><span>También válido para cuentas de dominio.</span></button>
+  </div>
+  <div class="callout"><p><strong>¿El PC parece desconectado?</strong> Si un equipo con NLA no recibe credenciales, puede rechazar la conexión sin mostrar nada. Con vnsite eso ya no pasa: sin usuario ni contraseña, primero conecta y después te los pide, como Remmina.</p></div>
+</section>
+
+<!-- 6 SSH -->
+<section id="ssh" data-title="SSH: terminal y archivos">
+  <p class="kicker">7 · Protocolo</p>
+  <h2><span class="pill ssh">SSH</span> Terminal y explorador de archivos</h2>
+  <p>Con SSH (puerto <strong>22</strong>) no ves un escritorio: obtienes una <strong>terminal</strong> y, al lado, un <strong>explorador de archivos SFTP</strong> del mismo equipo. Identifícate con usuario y contraseña, o pega tu clave privada con el botón <strong>🔑 Clave</strong> que aparece al elegir SSH.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <div class="seg"><button type="button">VNC</button><button type="button">RDP</button><button type="button" class="on">SSH</button></div>
+        <input class="fld ip" value="192.168.1.10" aria-label="IP o host">
+        <input class="fld port" value="22" aria-label="Puerto">
+        <input class="fld user" value="ana" aria-label="Usuario">
+        <input class="fld pass" type="password" value="secreto" aria-label="Contraseña">
+        <button class="btn" type="button" id="sshKeyBtn">🔑 Clave</button>
+        <button class="btn blue" type="button" id="sshConnect">Conectar</button>
+        <span class="status" id="sshStatus">Sin conexión</span>
+      </div>
+      <div class="session">
+        <div class="ssh-grid" id="sshGrid" hidden>
+          <div class="term" id="sshTerm" aria-live="polite"></div>
+          <div class="sftp">
+            <h5>Archivos (SFTP)</h5>
+            <div class="path" id="sftpPath">/home/ana</div>
+            <div id="sftpList"></div>
+            <label class="check" style="margin-top:10px"><input type="checkbox" id="syncChk" checked> Terminal sync</label>
+          </div>
+        </div>
+        <div class="stage" id="sshStage" style="min-height:320px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Pulsa Conectar para abrir la terminal y el explorador.</p>
+        </div>
+        <div class="overlay" id="keyOverlay" role="dialog" aria-label="Clave SSH">
+          <div class="dialog">
+            <h4>Clave SSH</h4>
+            <p class="sub">Pega tu clave privada para entrar sin contraseña. Se guarda cifrada si guardas el PC en la libreta.</p>
+            <label for="keyText">Clave privada</label>
+            <textarea class="fld" id="keyText" rows="4" style="width:100%;resize:vertical" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+            <div class="actions">
+              <button class="btn" type="button" data-close="keyOverlay">Cancelar</button>
+              <button class="btn blue" type="button" id="keyOk">Usar esta clave</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption>En la simulación, entra en la carpeta «proyectos» del explorador y mira la terminal.</figcaption>
+  </figure>
+
+  <ul class="tips">
+    <li><strong>Terminal:</strong> escribe comandos como en cualquier consola; la sesión sigue viva en su pestaña aunque cambies a otra.</li>
+    <li><strong>Explorador SFTP:</strong> navega por las carpetas del equipo remoto sin teclear rutas.</li>
+    <li><strong>Terminal sync:</strong> con la casilla activada, terminal y explorador se siguen mutuamente: si entras en una carpeta en el explorador, la terminal se mueve a ella, y viceversa.</li>
+    <li><strong>🔑 Clave:</strong> alternativa a la contraseña; pega la clave privada una vez y guárdala con el PC en la libreta.</li>
+  </ul>
+</section>
+
+<!-- 7 PESTAÑAS -->
+<section id="pestanas" data-title="Pestañas y portapapeles">
+  <p class="kicker">8 · Sesiones</p>
+  <h2>Pestañas, favoritos y portapapeles compartido</h2>
+  <p>Cada conexión vive en su <strong>pestaña</strong>: puedes tener un RDP, un VNC y un SSH abiertos a la vez y saltar entre ellos. El botón <strong>+</strong> abre una pestaña nueva y la <strong>×</strong> cierra esa sesión. Si una conexión te gusta, guárdala como favorita con la <strong>★</strong> de la barra: aparecerá en tu libreta y en la columna izquierda.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <span class="muted small" id="tabInfo">Sesión activa: RDP 192.168.1.50</span>
+        <button class="btn" type="button" id="tabStar" title="Guardar conexión abierta como favorito">★ Guardar</button>
+        <label class="check"><input type="checkbox" id="clipChk" checked> Portapapeles</label>
+        <span class="status" id="tabStatus">Conectado</span>
+      </div>
+      <div class="app-body" style="min-height:0">
+        <div class="side">
+          <div class="row"><button class="btn sm" type="button">▤ Libreta ⤢</button><button class="btn blue sm" type="button">+ Nuevo PC</button></div>
+          <input class="fld search" placeholder="Buscar persona o IP…" aria-label="Buscar persona o IP">
+          <div id="favList">
+            <div class="pc"><div class="name">Servidor casa <span class="star on">★</span></div><div class="meta"><span class="pill ssh">SSH</span> 192.168.1.10:22 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+          </div>
+          <p class="muted small" id="favHint">Pulsa ★ Guardar para añadir la sesión abierta a esta columna.</p>
+        </div>
+        <div>
+          <div class="tabs" id="tabsBar" role="tablist"></div>
+          <div class="session" id="tabStage" style="min-height:290px"></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>Cambia de pestaña, abre una nueva con + y guarda la sesión activa con ★.</figcaption>
+  </figure>
+
+  <h3>Portapapeles compartido (VNC y RDP)</h3>
+  <p>Con la casilla <strong>Portapapeles</strong> activada, lo que copias en tu equipo se puede pegar en el remoto, y al revés. Pruébalo:</p>
+  <figure class="demo">
+    <div class="cols" style="margin:0">
+      <div class="card">
+        <h3>Tu equipo</h3>
+        <p class="small muted">Texto seleccionado aquí:</p>
+        <p><code id="clipText">factura-2026-001.pdf</code></p>
+        <button class="btn blue" type="button" id="clipCopy">Copiar</button>
+      </div>
+      <div class="card">
+        <h3>Equipo remoto</h3>
+        <p class="small muted">Pega dentro de la sesión:</p>
+        <input class="fld" id="clipPaste" placeholder="Ctrl+V aquí…" style="width:100%" aria-label="Pegar en el equipo remoto">
+        <p class="small" id="clipMsg" aria-live="polite"></p>
+      </div>
+    </div>
+    <figcaption>Si desactivas Portapapeles en la barra, copiar y pegar dejan de cruzar entre equipos.</figcaption>
+  </figure>
+</section>
+
+<!-- 8 COLUMNA -->
+<section id="columna" data-title="Columna izquierda">
+  <p class="kicker">9 · Acceso rápido</p>
+  <h2>La columna izquierda: tus favoritos a un clic</h2>
+  <p>La columna izquierda es tu acceso rápido: arriba, los botones <strong>Libreta</strong> y <strong>+ Nuevo PC</strong>; debajo, un <strong>buscador</strong> y tus equipos guardados, con los <strong>favoritos ★</strong> bien a mano. Cada tarjeta muestra el protocolo, la IP y si tiene contraseña guardada (🔒), y se conecta con su botón <strong>Conectar</strong>, sin rellenar nada.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-body" style="min-height:0">
+        <div class="side" style="border-right:none">
+          <div class="row"><button class="btn sm" type="button" id="colLibreta">▤ Libreta ⤢</button><button class="btn blue sm" type="button">+ Nuevo PC</button></div>
+          <input class="fld search" id="colSearch" placeholder="Buscar persona o IP…" aria-label="Buscar persona o IP">
+          <div id="colList"></div>
+          <p class="muted small" id="colEmpty" hidden>Ningún equipo coincide con esa búsqueda.</p>
+        </div>
+        <div class="stage" style="min-height:340px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4 id="colStageTitle">Cliente VNC/RDP/SSH en el navegador</h4>
+          <p id="colStageText">Busca por nombre o IP en la columna, marca favoritos con ★ y conecta con un clic.</p>
+        </div>
+      </div>
+    </div>
+    <figcaption>Escribe «ana» o «192.168» en el buscador de la simulación.</figcaption>
+  </figure>
+
+  <ul class="tips">
+    <li><strong>Buscador:</strong> filtra al instante por persona o IP.</li>
+    <li><strong>★ Favorito:</strong> marca los equipos que más usas para tenerlos siempre visibles en la columna.</li>
+    <li><strong>Conectar:</strong> usa los datos guardados, contraseña incluida si la hay; no tienes que teclear nada.</li>
+    <li>¿Tu libreta está vacía? La columna te lo dice y te invita a pulsar <strong>+ Nuevo PC</strong> o a guardar una conexión abierta con <strong>★ Guardar</strong>.</li>
+  </ul>
+</section>
+
+<!-- 9 LIBRETA -->
+<section id="libreta" data-title="La libreta deslizante">
+  <p class="kicker">10 · Libreta de direcciones</p>
+  <h2>La libreta que desliza hasta dos tercios</h2>
+  <p>Al pulsar <strong>Libreta</strong>, el panel crece deslizándose desde la columna izquierda hasta unos <strong>dos tercios de la pantalla</strong>, sin taparla entera: tu sesión sigue visible, atenuada, en el tercio restante. Se cierra con <strong>← Cerrar libreta</strong>, con la tecla <kbd>Esc</kbd>, pulsando en ese tercio visible, o sola al abrir una conexión desde ella.</p>
+
+  <figure class="demo">
+    <div class="app" id="libApp">
+      <div class="app-top">
+        <svg class="logo" role="img" aria-label="vnsite"><use href="#vnsite-logo"/></svg>
+        <div class="seg"><button type="button">VNC</button><button type="button" class="on">RDP</button><button type="button">SSH</button></div>
+        <input class="fld ip" value="192.168.1.50" aria-label="IP o host">
+        <input class="fld port" value="3389" aria-label="Puerto">
+        <button class="btn blue" type="button">Conectar</button>
+        <span class="status">Sin conexión</span>
+      </div>
+      <div class="app-body">
+        <div class="side">
+          <div class="row"><button class="btn sm" type="button" id="openLibreta">▤ Libreta ⤢</button><button class="btn blue sm" type="button">+ Nuevo PC</button></div>
+          <input class="fld search" placeholder="Buscar persona o IP…" aria-label="Buscar persona o IP">
+          <div class="pc"><div class="name">PC de Ana <span class="star on">★</span></div><div class="meta"><span class="pill rdp">RDP</span> 192.168.1.50:3389 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+          <div class="pc"><div class="name">Servidor casa <span class="star">☆</span></div><div class="meta"><span class="pill ssh">SSH</span> 192.168.1.10:22 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+        </div>
+        <div class="stage">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Pulsa «Libreta» en la columna y mira cómo desliza el panel.</p>
+        </div>
+        <div class="dim" id="libDim"></div>
+        <div class="libreta" id="libPanel" aria-label="Libreta de direcciones">
+          <div class="head">
+            <button class="btn" type="button" id="closeLibreta">← Cerrar libreta</button>
+            <h4>Libreta de direcciones</h4>
+            <div class="tools">
+              <button class="btn" type="button">⬇ Importar</button>
+              <button class="btn" type="button">⬆ Exportar</button>
+              <button class="btn" type="button">+ Nuevo grupo</button>
+              <button class="btn blue" type="button">+ Nuevo PC</button>
+            </div>
+            <p class="counts">5 ordenadores · 2 grupos</p>
+          </div>
+          <input class="fld search" placeholder="Buscar por nombre, IP, usuario o grupo…" aria-label="Buscar por nombre, IP, usuario o grupo">
+          <div id="libGroups"></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>Abre y cierra el panel; también funciona <kbd>Esc</kbd> y pulsar fuera, en el tercio visible.</figcaption>
+  </figure>
+
+  <ul class="tips">
+    <li>La cabecera resume tu libreta («5 ordenadores · 2 grupos») y reúne <strong>⬇ Importar</strong>, <strong>⬆ Exportar</strong>, <strong>+ Nuevo grupo</strong> y <strong>+ Nuevo PC</strong>.</li>
+    <li>El buscador del panel encuentra por <strong>nombre, IP, usuario o grupo</strong>.</li>
+    <li>Cada equipo tiene <strong>Conectar</strong>, <strong>Editar</strong> y <strong>Borrar</strong>, su ★ de favorito y la etiqueta de su grupo.</li>
+  </ul>
+</section>
+
+<!-- 10 GRUPOS -->
+<section id="grupos" data-title="Grupos y subgrupos">
+  <p class="kicker">11 · Organización</p>
+  <h2>Grupos y subgrupos con nombre libre</h2>
+  <p>Organiza la libreta como quieras: crea grupos con <strong>+ Nuevo grupo</strong> y, dentro de cada uno, <strong>subgrupos anidados</strong> con <strong>+ Subgrupo</strong>, tantos niveles como necesites —por ejemplo «Oficina» y dentro «Contabilidad»—. Los nombres son libres: pon los que te digan algo a ti. Cada grupo se despliega y se pliega con su flecha, y se puede <strong>Renombrar</strong> o <strong>Borrar</strong>; con <strong>+ PC</strong> añades un equipo directamente dentro.</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div style="padding:18px">
+        <div class="head" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <h4 style="margin:0;font-size:1.28rem;color:#fff">Libreta de direcciones</h4>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" type="button" id="addGroupBtn">+ Nuevo grupo</button>
+            <button class="btn blue" type="button">+ Nuevo PC</button>
+          </div>
+        </div>
+        <div id="treeDemo"></div>
+        <p class="muted small" id="treeMsg" aria-live="polite">Despliega y pliega los grupos con su flecha ▸. Prueba también + Nuevo grupo.</p>
+      </div>
+    </div>
+    <figcaption>Los subgrupos viven dentro de su grupo, con la misma estructura: equipos, + Subgrupo, + PC, Renombrar y Borrar.</figcaption>
+  </figure>
+</section>
+
+<!-- 11 NUEVO PC -->
+<section id="nuevo-pc" data-title="Nuevo PC">
+  <p class="kicker">12 · Libreta</p>
+  <h2>El diálogo Nuevo PC</h2>
+  <p><strong>+ Nuevo PC</strong> —en la columna o en el panel— abre este diálogo. Rellénalo una vez y ese equipo quedará listo para conectar con un clic, contraseña incluida si la guardas. Pruébalo:</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="stage" style="min-height:560px;justify-content:flex-start;padding-top:26px">
+        <button class="btn blue" type="button" id="openNewPc">+ Nuevo PC</button>
+        <p id="newPcMsg" aria-live="polite">Pulsa el botón para abrir el diálogo, como en la webapp.</p>
+        <div class="overlay" id="newPcOverlay" role="dialog" aria-label="Nuevo PC">
+          <form class="dialog" id="newPcForm" style="text-align:left">
+            <h4>Nuevo PC</h4>
+            <label for="npName">Nombre de la persona</label>
+            <input class="fld" id="npName" placeholder="Ej.: Ana García" autocomplete="off">
+            <label for="npProto">Protocolo</label>
+            <select class="fld" id="npProto"><option value="rdp" selected>RDP</option><option value="vnc">VNC</option><option value="ssh">SSH</option></select>
+            <label for="npIp">IP o host</label>
+            <input class="fld" id="npIp" placeholder="192.168.1.50" autocomplete="off">
+            <label for="npPort">Puerto</label>
+            <input class="fld" id="npPort" value="3389" inputmode="numeric">
+            <label for="npUser">Usuario</label>
+            <input class="fld" id="npUser" autocomplete="off">
+            <label for="npPass">Contraseña (se guarda cifrada)</label>
+            <input class="fld" id="npPass" type="password" placeholder="(opcional)">
+            <label for="npGroup">Grupo</label>
+            <select class="fld" id="npGroup"><option selected>Sin grupo</option><option>Oficina</option><option>Oficina / Contabilidad</option><option>Casa</option></select>
+            <label class="check"><input type="checkbox" id="npFav"> Favorito ★ — visible en la columna izquierda</label>
+            <div class="actions">
+              <button class="btn" type="button" data-close="newPcOverlay">Cancelar</button>
+              <button class="btn blue" type="submit">Guardar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <figcaption>Cambia el protocolo y mira el puerto; guarda y comprueba el resumen.</figcaption>
+  </figure>
+
+  <ul class="tips">
+    <li><strong>Nombre de la persona:</strong> a quién pertenece el equipo; es lo que buscarás en la libreta.</li>
+    <li><strong>Protocolo y Grupo</strong> vienen ya seleccionados con la primera opción, para que el diálogo se vea completo desde el principio.</li>
+    <li><strong>Puerto:</strong> se ajusta al protocolo (5900 / 3389 / 22) y puedes cambiarlo.</li>
+    <li><strong>Contraseña (se guarda cifrada):</strong> opcional. Si la dejas vacía, te la pedirá al conectar. Al editar un PC guardado aparece además la opción de <strong>borrar la contraseña guardada</strong>.</li>
+    <li><strong>Favorito:</strong> lo deja fijo en la columna izquierda para conectar al instante.</li>
+  </ul>
+</section>
+
+<!-- 12 IMPORTAR / EXPORTAR -->
+<section id="importar-exportar" data-title="Importar y exportar">
+  <p class="kicker">13 · Copia y traslado</p>
+  <h2>Importar y exportar la libreta en JSON</h2>
+  <p>En la cabecera del panel, <strong>⬆ Exportar</strong> guarda <strong>tu</strong> libreta —la de tu cuenta: grupos, subgrupos y equipos— en un archivo <strong>JSON</strong>, y <strong>⬇ Importar</strong> la trae de vuelta o la lleva a otra cuenta u otro equipo. Recorre el flujo completo:</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div style="padding:18px;min-height:460px;position:relative">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <button class="btn" type="button">← Cerrar libreta</button>
+          <h4 style="margin:0;font-size:1.28rem;color:#fff">Libreta de direcciones</h4>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" type="button" id="importBtn">⬇ Importar</button>
+            <button class="btn" type="button" id="exportBtn">⬆ Exportar</button>
+            <button class="btn" type="button">+ Nuevo grupo</button>
+            <button class="btn blue" type="button">+ Nuevo PC</button>
+          </div>
+          <p class="counts muted small" style="width:100%;margin:0">5 ordenadores · 2 grupos</p>
+        </div>
+        <p class="muted" id="ioHint">Pulsa ⬆ Exportar para empezar. Fíjate en la casilla de la frase de paso.</p>
+
+        <div class="overlay" id="exportOverlay" role="dialog" aria-label="Exportar libreta">
+          <form class="dialog" id="exportForm">
+            <h4>Exportar libreta</h4>
+            <p class="sub">Se guardará un archivo JSON con tus grupos y equipos. En esta web (HTTP en red interna) el navegador no deja elegir carpeta: irá a tu carpeta de descargas.</p>
+            <label class="check"><input type="checkbox" id="expSecrets"> Incluir contraseñas y claves SSH, cifradas con una frase de paso</label>
+            <div id="expPassFields" hidden>
+              <label for="expPass1">Frase de paso (mínimo 8 caracteres)</label>
+              <input class="fld" id="expPass1" type="password" autocomplete="new-password">
+              <label for="expPass2">Repite la frase de paso</label>
+              <input class="fld" id="expPass2" type="password" autocomplete="new-password">
+            </div>
+            <p class="small" id="expMsg" aria-live="polite"></p>
+            <div class="actions">
+              <button class="btn" type="button" data-close="exportOverlay">Cancelar</button>
+              <button class="btn blue" type="submit">Exportar…</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="overlay" id="saveOverlay" role="dialog" aria-label="Guardar archivo">
+          <div class="filedlg">
+            <div class="fd-head"><b>Guardar libreta</b><span class="muted small">Diálogo del sistema</span></div>
+            <div class="fd-body">
+              <div class="fd-side"><div>Recientes</div><div>Inicio</div><div class="on">Documentos</div><div>Descargas</div></div>
+              <div class="fd-main"><div>📁 copias</div><div>📄 notas.txt</div><div class="on">📄 libreta-vnsite.json</div></div>
+            </div>
+            <div class="fd-foot">
+              <input class="fld" id="saveName" value="libreta-vnsite.json" aria-label="Nombre del archivo">
+              <button class="btn" type="button" data-close="saveOverlay">Cancelar</button>
+              <button class="btn blue" type="button" id="saveOk">Guardar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="importOverlay" role="dialog" aria-label="Importar libreta">
+          <form class="dialog" id="importForm">
+            <h4>Importar libreta</h4>
+            <p class="sub">Elige el JSON exportado. Se fusiona con tu libreta actual: no borra nada.</p>
+            <label for="impFile">Archivo</label>
+            <select class="fld" id="impFile">
+              <option value="plain">libreta-vnsite.json (sin contraseñas)</option>
+              <option value="enc">libreta-vnsite-cifrada.json (con frase de paso)</option>
+            </select>
+            <div id="impPassField" hidden>
+              <label for="impPass">Frase de paso del archivo</label>
+              <input class="fld" id="impPass" type="password" autocomplete="off">
+            </div>
+            <p class="small" id="impMsg" aria-live="polite"></p>
+            <div class="actions">
+              <button class="btn" type="button" data-close="importOverlay">Cancelar</button>
+              <button class="btn blue" type="submit">Importar</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="toast" id="ioToast" role="status"></div>
+      </div>
+    </div>
+    <figcaption>Exportar con frase de paso → aviso de dónde quedó el archivo. Después prueba ⬇ Importar.</figcaption>
+  </figure>
+
+  <h3>Exportar, con o sin secretos</h3>
+  <ul class="tips">
+    <li><strong>Sin marcar la casilla:</strong> el JSON lleva grupos y equipos, pero <strong>ninguna contraseña</strong>: solo queda marcado que había una guardada, y al importar en otro sitio habrá que volver a introducirla. La app te avisa al exportar.</li>
+    <li><strong>Marcando la casilla:</strong> contraseñas y claves SSH viajan <strong>cifradas con tu frase de paso</strong> (mínimo 8 caracteres, con confirmación). En el archivo no se ve ninguna contraseña ni siquiera el nombre de los equipos.</li>
+    <li><strong>¿Dónde queda el archivo?</strong> Si la web se sirve por <strong>HTTP en una IP interna</strong>, el navegador no ofrece elegir carpeta: el JSON va a tu <strong>carpeta de descargas</strong> y la app te avisa antes, y al terminar te dice el nombre exacto. Con <strong>HTTPS o localhost</strong> en Chrome o Edge sí aparece el selector para elegir carpeta y nombre.</li>
+  </ul>
+  <div class="callout"><p><strong>Por dentro:</strong> la exportación cifrada usa AES-256-GCM con clave derivada por PBKDF2 de 600.000 iteraciones, Sin tu frase de paso, nadie puede leer los secretos.</p></div>
+
+  <h3>Importar sin miedo</h3>
+  <ul class="tips">
+    <li>El archivo se <strong>valida entero antes de tocar nada</strong>: si algo está mal, tu libreta queda intacta.</li>
+    <li>La importación <strong>fusiona sin destruir</strong>: reutiliza los grupos que ya existen, salta los duplicados y al final te da un <strong>resumen</strong> de importados y saltados.</li>
+    <li>Si el archivo va cifrado, te pide la <strong>frase de paso</strong>; si es incorrecta, error claro y libreta intacta.</li>
+    <li>Importar tu propio export en una libreta vacía la reproduce entera: es tu copia de seguridad.</li>
+  </ul>
+</section>
+
+<!-- 14 USUARIOS -->
+<section id="usuarios" data-title="Gestión de usuarios">
+  <p class="kicker">14 · Administración</p>
+  <h2>Gestión de usuarios: cuentas, roles y contraseñas</h2>
+  <p>Solo los <strong>administradores</strong> ven el botón <strong>Usuarios</strong> en la barra superior; un usuario normal ni lo ve ni puede gestionar cuentas. Hay dos roles: <strong>Usuario</strong> y <strong>Admin</strong>. El admin gestiona las cuentas y, en todo lo demás, es una cuenta más: también tiene su propia libreta y sus preferencias, separadas de las demás.</p>
+  <p>Este es el diálogo <strong>Usuarios</strong>, funcionando de verdad en miniatura. Crea una cuenta, edita una fila, cambia una contraseña, intenta borrar la tuya o degradar al último admin:</p>
+
+  <figure class="demo">
+    <div class="app">
+      <div class="app-top">
+        <svg class="logo" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+        <div class="seg"><button type="button">VNC</button><button type="button" class="on">RDP</button><button type="button">SSH</button></div>
+        <span class="acct"><span class="who"><b>ana</b> (admin)</span>
+        <button class="btn sm" type="button" id="openUsers">Usuarios</button>
+        <button class="btn sm" type="button">Salir</button></span>
+      </div>
+      <div class="users-box">
+        <div class="stage" style="min-height:380px">
+          <svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <h4>Cliente VNC/RDP/SSH en el navegador</h4>
+          <p>Pulsa <strong>Usuarios</strong>, arriba a la derecha, como haría un administrador.</p>
+        </div>
+        <div class="overlay" id="usersOverlay" role="dialog" aria-label="Usuarios">
+          <div class="dialog wide">
+            <h4>Usuarios</h4>
+            <p class="sub">Crea cuentas y gestiona las existentes. Cada cuenta tiene su propia libreta.</p>
+            <form class="u-create" id="uCreateForm">
+              <input class="fld" id="uNewName" placeholder="Usuario nuevo" aria-label="Usuario nuevo" autocomplete="off">
+              <input class="fld" id="uNewPass" type="password" placeholder="Contraseña (mín. 8)" aria-label="Contraseña (mín. 8)" autocomplete="new-password">
+              <select class="fld" id="uNewRole" aria-label="Rol de la cuenta nueva"><option value="user">Usuario</option><option value="admin">Admin</option></select>
+              <button class="btn blue" type="submit">Crear</button>
+            </form>
+            <div id="uList"></div>
+            <p class="u-msg" id="uMsg" aria-live="polite"></p>
+            <div class="actions"><button class="btn" type="button" data-close="usersOverlay">Cerrar</button></div>
+          </div>
+        </div>
+        <div class="overlay" id="uDelOverlay" role="dialog" aria-label="Confirmar borrado de cuenta">
+          <div class="dialog">
+            <h4>Borrar cuenta</h4>
+            <p class="sub" id="uDelText">¿Borrar la cuenta «luis» y su libreta?</p>
+            <div class="actions">
+              <button class="btn" type="button" data-close="uDelOverlay">Cancelar</button>
+              <button class="btn red" type="button" id="uDelOk">Borrar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption>La fila de «ana» eres tú: fíjate en que tu botón Borrar está desactivado.</figcaption>
+  </figure>
+
+  <h3>Crear una cuenta</h3>
+  <ol class="tips" style="padding-left:1.3rem">
+    <li>Pulsa <strong>Usuarios</strong> en la barra superior (solo visible si eres admin).</li>
+    <li>En la fila de arriba escribe el <strong>Usuario nuevo</strong> y su <strong>Contraseña (mín. 8)</strong>: mínimo 8 caracteres.</li>
+    <li>Elige el rol, <strong>Usuario</strong> o <strong>Admin</strong>, y pulsa <strong>Crear</strong>. Si el nombre ya está en uso verás «<strong>Ese usuario ya existe</strong>».</li>
+  </ol>
+
+  <h3>Editar, cambiar la contraseña y borrar</h3>
+  <ul class="tips">
+    <li><strong>Editar:</strong> en la fila de la cuenta cambia el nombre o el rol y pulsa <strong>Guardar</strong>.</li>
+    <li><strong>Cambiar la contraseña:</strong> escribe la nueva en «<strong>Nueva contraseña</strong>» y pulsa <strong>Guardar</strong>. Si es la de otro usuario, <strong>sus sesiones abiertas se cierran</strong> y tendrá que entrar con la nueva.</li>
+    <li><strong>Borrar:</strong> pide confirmación —«¿Borrar la cuenta «nombre» y su libreta?»— y borra la cuenta <strong>junto con su libreta y sus preferencias</strong>. No hay papelera: piénsalo antes.</li>
+    <li><strong>Dos protecciones:</strong> no puedes borrar tu propia cuenta (tu botón <strong>Borrar</strong> sale desactivado) y siempre debe quedar al menos un administrador: borrar o degradar al último admin da el error «<strong>Debe quedar al menos un administrador</strong>».</li>
+    <li>El diálogo se cierra con <strong>Cerrar</strong>.</li>
+  </ul>
+
+  <div class="callout warn"><p><strong>¿Y mi propia contraseña?</strong> Hoy un usuario normal <strong>no tiene botón para cambiarla</strong>: se la cambia un administrador desde <strong>Usuarios</strong>, con «Nueva contraseña» + <strong>Guardar</strong>. Si necesitas cambiarla, pídeselo a quien administre tu vnsite.</p></div>
+</section>
+
+<!-- 15 TU CUENTA -->
+<section id="tu-cuenta" data-title="Tu cuenta y tus datos">
+  <p class="kicker">15 · Tu cuenta</p>
+  <h2>Tu cuenta: lo que ves es solo tuyo</h2>
+  <p>Al entrar ves tu nombre arriba a la derecha, <strong>tu libreta</strong> en la columna y en el panel, y <strong>tus preferencias</strong> —por ejemplo, la casilla <strong>Portapapeles</strong>—. Libreta, grupos y subgrupos, preferencias y hasta el aviso de novedades son <strong>por usuario</strong> y viven en el servidor: lo que crea una cuenta no lo ven las demás.</p>
+
+  <figure class="demo">
+    <div class="cols" style="margin:0">
+      <div class="app">
+        <div class="app-top"><svg class="logo" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <span class="acct"><span class="who"><b>ana</b> (admin)</span><button class="btn sm" type="button">Usuarios</button><button class="btn sm" type="button">Salir</button></span></div>
+        <div style="padding:14px">
+          <div class="pc"><div class="name">PC de Ana <span class="star on">★</span></div><div class="meta"><span class="pill rdp">RDP</span> 192.168.1.50:3389 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+          <div class="pc"><div class="name">Servidor casa <span class="star">☆</span></div><div class="meta"><span class="pill ssh">SSH</span> 192.168.1.10:22 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+          <label class="check"><input type="checkbox" checked> Portapapeles</label>
+        </div>
+      </div>
+      <div class="app">
+        <div class="app-top"><svg class="logo" aria-hidden="true"><use href="#vnsite-logo"/></svg>
+          <span class="acct"><span class="who"><b>luis</b></span><button class="btn sm" type="button">Salir</button></span></div>
+        <div style="padding:14px">
+          <div class="pc"><div class="name">Portátil de Luis <span class="star on">★</span></div><div class="meta"><span class="pill vnc">VNC</span> 192.168.1.60:5900 · 🔒</div><button class="btn sm" type="button">Conectar</button></div>
+          <p class="muted small">Sin botón Usuarios: luis es usuario normal. Y ni rastro de la libreta de ana.</p>
+          <label class="check"><input type="checkbox"> Portapapeles</label>
+        </div>
+      </div>
+    </div>
+    <figcaption>Dos cuentas, dos mundos: cada una con su libreta y sus preferencias.</figcaption>
+  </figure>
+
+  <ul class="tips">
+    <li><strong>Salir</strong> cierra tu sesión y vuelve la pantalla de login. Hazlo siempre en un navegador compartido: mientras la sesión siga abierta, tu libreta está a un clic.</li>
+    <li><strong>Novedades:</strong> el cuadro con insignia <span class="badge-new">Novedad</span> y botón <strong>Entendido</strong> sale una vez por usuario tras cada despliegue con novedades.</li>
+    <li><strong>Cambiar tu contraseña:</strong> como se cuenta en la sección 14, hoy lo hace un administrador desde <strong>Usuarios</strong>.</li>
+  </ul>
+</section>
+
+<!-- 16 DIFERENCIAS -->
+<section id="diferencias" data-title="Webapp o app: diferencias">
+  <p class="kicker">16 · Para terminar</p>
+  <h2>Webapp o app de escritorio: qué cambia</h2>
+  <p>Las dos versiones comparten ventana, protocolos y libreta. Lo que cambia es el acceso y dónde viven los datos:</p>
+  <div class="diff">
+    <div class="card"><h3>Webapp (esta)</h3><ul>
+      <li>Se abre en el <strong>navegador</strong>, sin instalar nada; bienvenida «Cliente VNC/RDP/SSH <strong>en el navegador</strong>».</li>
+      <li><strong>Login obligatorio</strong> y gestión de usuarios con roles Usuario/Admin.</li>
+      <li>Libreta, grupos y preferencias <strong>por usuario, en el servidor</strong>, aislados entre cuentas.</li>
+      <li>Exportar: por HTTP en IP interna el JSON va a <strong>Descargas</strong> (con aviso); con HTTPS o localhost en Chrome/Edge eliges carpeta.</li>
+      <li>De momento <strong>no</strong> tiene la flecha «Ayuda» con el manual integrado.</li>
+    </ul></div>
+    <div class="card"><h3>App de escritorio (.deb)</h3><ul>
+      <li>Se instala en tu Linux; bienvenida «Cliente VNC/RDP/SSH», a secas.</li>
+      <li><strong>Sin login</strong>: monousuario, se abre y a trabajar.</li>
+      <li>Los datos viven en tu carpeta personal, en <code>~/.local/share/vnsite</code>.</li>
+      <li>Exportar abre siempre el <strong>diálogo nativo</strong> para elegir carpeta.</li>
+      <li>Bajo el texto de bienvenida, la flecha azul hacia «<strong>Ayuda</strong>» abre este manual dentro de la app.</li>
+    </ul></div>
+  </div>
+
+  <div class="big-note">
+    <p><strong>Tu libreta vive en el servidor, ligada a tu cuenta.</strong> No está en el navegador ni en <code>~/.local/share</code> como en la .deb: entras desde cualquier equipo con tu usuario y ahí sigue, y solo tú la ves.</p>
+    <p>Para llevarla a otra cuenta o a la app de escritorio, exporta el JSON (sección 13), mejor cifrado con frase de paso si incluye contraseñas.</p>
+  </div>
+
+  <h3>Resumen en una frase por protocolo</h3>
+  <ul class="tips">
+    <li><span class="pill vnc">VNC</span> IP + puerto 5900; si el servidor pide credenciales, te las pregunta al conectar.</li>
+    <li><span class="pill rdp">RDP</span> IP + puerto 3389; con credenciales en la barra entras directo, sin ellas te las pide el diálogo NLA o Windows.</li>
+    <li><span class="pill ssh">SSH</span> IP + puerto 22, contraseña o 🔑 clave; terminal y explorador SFTP sincronizados.</li>
+    <li>Guarda lo que uses en <strong>tu libreta</strong>, marca <strong>★ favoritos</strong>, exporta un JSON cifrado como copia y pulsa <strong>Salir</strong> al terminar.</li>
+  </ul>
+</section>
+
+<footer>
+  <p>Manual animado de la webapp de vnsite 0.2.12. Las ventanas son simulaciones con datos de ejemplo: ningún botón de esta página conecta con equipos reales ni crea cuentas de verdad.</p>
+</footer>
+</main>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,c){return (c||document).querySelector(s)};
+var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
+var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fakeDesktop(title,text){
+  return '<div class="fake-desktop"><div class="win"><h5>'+esc(title)+'</h5><p>'+esc(text)+'</p></div>'+
+  '<div class="taskbar"><span>⊞ Inicio</span><span>📁 Archivos</span><span style="margin-left:auto">Sesión remota · vnsite</span></div></div>';
+}
+
+/* ---------- índice, progreso y paso a paso ---------- */
+var sections=$$("main section");
+var tocLinks=$$("#tocList a");
+sections.forEach(function(sec,i){
+  var nav=document.createElement("div");nav.className="stepnav";
+  var prev=sections[i-1],next=sections[i+1];
+  nav.innerHTML=
+    (prev?'<button type="button" data-go="'+prev.id+'">← '+esc(prev.dataset.title)+'</button>':'<button type="button" disabled>← Inicio</button>')+
+    (next?'<button type="button" class="next" data-go="'+next.id+'">Siguiente: '+esc(next.dataset.title)+' →</button>':'<button type="button" class="next" data-go="bienvenida">↻ Volver al principio</button>');
+  sec.appendChild(nav);
+});
+document.addEventListener("click",function(e){
+  var b=e.target.closest("[data-go]");if(!b)return;
+  var t=document.getElementById(b.dataset.go);
+  if(t)t.scrollIntoView({behavior:"auto",block:"start"});
+});
+function onScroll(){
+  var h=document.documentElement;
+  var max=h.scrollHeight-h.clientHeight;
+  $("#progress").style.width=(max>0?(h.scrollTop/max)*100:0)+"%";
+}
+window.addEventListener("scroll",onScroll,{passive:true});onScroll();
+
+var seen={};
+var io=new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(!en.isIntersecting)return;
+    en.target.classList.add("in");
+    var id=en.target.id;
+    tocLinks.forEach(function(a){a.classList.toggle("active",a.getAttribute("href")==="#"+id)});
+    if(!seen[id]){seen[id]=true;autoStart(id)}
+  });
+},{rootMargin:"-30% 0px -55% 0px"});
+sections.forEach(function(s){io.observe(s)});
+
+/* cerrar diálogos de las simulaciones */
+document.addEventListener("click",function(e){
+  var b=e.target.closest("[data-close]");if(!b)return;
+  var o=document.getElementById(b.dataset.close);if(o)o.classList.remove("open");
+});
+function openOverlay(id){var o=document.getElementById(id);if(o)o.classList.add("open")}
+
+/* ---------- 1 · intro ---------- */
+var introTimer=null;
+function playIntro(){
+  var holder=$("#introLogo"),text=$("#introText");
+  text.classList.remove("show");
+  var svg=holder.querySelector("svg");
+  if(svg)holder.replaceChild(svg.cloneNode(true),svg); /* clon nuevo = animación desde cero */
+  clearTimeout(introTimer);
+  introTimer=setTimeout(function(){text.classList.add("show")},reduced?50:2150);
+}
+$("#replayIntro").addEventListener("click",playIntro);
+
+/* ---------- 2 · recorrido por la ventana ---------- */
+var tour=[
+ ["proto","<b>Protocolo.</b> VNC, RDP o SSH: lo primero que eliges. Cambia los campos que hacen falta en la barra."],
+ ["ip","<b>IP o host.</b> La dirección del equipo al que quieres entrar."],
+ ["port","<b>Puerto.</b> Se rellena solo con el habitual del protocolo: 5900, 3389 o 22."],
+ ["user","<b>Usuario.</b> Para RDP y SSH; en VNC solo si el servidor lo pide al conectar."],
+ ["pass","<b>Contraseña.</b> La del equipo remoto. En la libreta se guarda cifrada."],
+ ["connect","<b>Conectar.</b> Abre la sesión en una pestaña del área central."],
+ ["off","<b>Desconectar.</b> El botón ⏻ corta la sesión activa."],
+ ["view","<b>Solo ver.</b> Miras la pantalla remota sin poder tocar nada."],
+ ["clip","<b>Portapapeles.</b> Copiar y pegar entre tu equipo y el remoto (VNC y RDP)."],
+ ["quality","<b>Calidad.</b> Ajusta la imagen a tu conexión; en redes lentas, bájala."],
+ ["star","<b>★ Guardar.</b> Guarda la conexión abierta como favorita en tu libreta."],
+ ["side","<b>Columna izquierda.</b> Libreta, + Nuevo PC, buscador y tus favoritos a un clic."],
+ ["stage","<b>Área central.</b> Aquí vive cada sesión, en su propia pestaña."]
+];
+var tourTimer=null,tourIdx=0;
+function tourStep(){
+  var app=$("#tourApp");
+  $$(".hl",app).forEach(function(el){el.classList.remove("hl")});
+  if(tourIdx>=tour.length){$("#tourCap").innerHTML="Esa es la ventana entera. En las siguientes secciones la usamos de verdad —bueno, en simulación—.";return}
+  var key=tour[tourIdx][0];
+  var el=$('[data-tour="'+key+'"]',app);
+  if(el)el.classList.add("hl");
+  $("#tourCap").innerHTML=(tourIdx+1)+" / "+tour.length+" · "+tour[tourIdx][1];
+  tourIdx++;
+  tourTimer=setTimeout(tourStep,reduced?400:2100);
+}
+function playTour(){clearTimeout(tourTimer);tourIdx=0;tourStep()}
+$("#replayTour").addEventListener("click",playTour);
+
+/* ---------- 3 · conectar desde la barra ---------- */
+var protoInfo={
+  vnc:{port:"5900",hint:"VNC: puerto 5900. Si el servidor pide credenciales, te las preguntará durante la conexión."},
+  rdp:{port:"3389",hint:"RDP: puerto 3389. Puedes conectar con usuario y contraseña, o sin ellos y que te los pida el equipo."},
+  ssh:{port:"22",hint:"SSH: puerto 22. Usuario y contraseña, o tu clave con el botón 🔑 Clave. Tendrás terminal y explorador de archivos."}
+};
+var qProto="rdp";
+$$("#qSeg button").forEach(function(b){
+  b.addEventListener("click",function(){
+    qProto=b.dataset.p;
+    $$("#qSeg button").forEach(function(x){x.classList.toggle("on",x===b)});
+    $("#qPort").value=protoInfo[qProto].port;
+    $("#qKey").hidden=qProto!=="ssh";
+    $("#qHint").textContent=protoInfo[qProto].hint;
+  });
+});
+$("#qConnect").addEventListener("click",function(){
+  var ip=$("#qIp").value.trim()||"192.168.1.50";
+  var st=$("#qStatus");st.className="status";st.textContent="Conectando…";
+  setTimeout(function(){
+    st.textContent="Conectado · "+qProto.toUpperCase()+" "+ip;
+    $("#qStage").innerHTML=fakeDesktop("Sesión "+qProto.toUpperCase()+" · "+ip,
+      qProto==="ssh"?"Terminal y explorador SFTP listos (sección 6).":"Escritorio remoto en tu pestaña. Solo ver: "+($("#qView").checked?"activado":"desactivado")+" · Portapapeles: "+($("#qClip").checked?"activado":"desactivado")+".");
+  },reduced?50:800);
+});
+$("#qOff").addEventListener("click",function(){
+  $("#qStatus").textContent="Sin conexión";
+  $("#qStage").innerHTML='<div class="stage" style="min-height:300px"><svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg><h4>Cliente VNC/RDP/SSH en el navegador</h4><p id="qHint">'+esc(protoInfo[qProto].hint)+'</p></div>';
+});
+
+/* ---------- 4 · VNC ---------- */
+$("#vncConnect").addEventListener("click",function(){
+  $("#vncStatus").textContent="Conectando…";
+  setTimeout(function(){openOverlay("vncOverlay");$("#vncStatus").textContent="Esperando credenciales"},reduced?50:700);
+});
+$("#vncForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  $("#vncOverlay").classList.remove("open");
+  $("#vncStatus").textContent="Conectado · VNC 192.168.1.60";
+  var st=$("#vncStage"),ov=$("#vncOverlay");
+  st.innerHTML=fakeDesktop("Escritorio VNC · 192.168.1.60","Dentro. Con Solo ver mirarías sin tocar; con Portapapeles, copiar y pegar cruza entre equipos.");
+  st.appendChild(ov);
+});
+
+/* ---------- 5 · RDP / NLA ---------- */
+function rdpDone(user){
+  $("#rdpOverlay").classList.remove("open");
+  $("#rdpStatus").textContent="Conectado · RDP 192.168.1.50";
+  var st=$("#rdpStage"),ov=$("#rdpOverlay");
+  st.innerHTML=fakeDesktop("Escritorio de Windows · 192.168.1.50","Sesión iniciada"+(user?" como "+user:"")+". El portapapeles es compartido si la casilla está activada.");
+  st.appendChild(ov);
+}
+$("#rdpConnect").addEventListener("click",function(){
+  var u=$("#rdpTopUser").value.trim(),p=$("#rdpTopPass").value;
+  $("#rdpStatus").className="status";$("#rdpStatus").textContent="Conectando…";
+  setTimeout(function(){
+    if(u&&p){rdpDone(u)}
+    else{openOverlay("rdpOverlay");$("#rdpStatus").textContent="El PC pide credenciales (NLA)";$("#rdpUser").focus()}
+  },reduced?50:700);
+});
+$("#rdpForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var u=$("#rdpUser").value.trim();
+  if(!u||!$("#rdpPass").value){
+    $("#rdpStatus").className="status err";
+    $("#rdpStatus").textContent="Escribe usuario y contraseña para entrar";
+    return;
+  }
+  rdpDone(u);
+});
+$$(".fmt").forEach(function(b){
+  b.addEventListener("click",function(){
+    openOverlay("rdpOverlay");
+    $("#rdpUser").value=b.dataset.fmt;
+    $("#rdpPass").focus();
+    document.getElementById("rdp").scrollIntoView({behavior:"auto"});
+  });
+});
+
+/* ---------- 6 · SSH ---------- */
+var sshLines=[
+  '<span class="p">ana@servidor:~$</span> <span class="c">whoami</span>\nana\n',
+  '<span class="p">ana@servidor:~$</span> <span class="c">ls</span>\ndocumentos  proyectos  copias\n'
+];
+function typeTerm(html,done){
+  var term=$("#sshTerm");
+  var plain=html.replace(/<[^>]+>/g,"");
+  var i=0;term.innerHTML="";
+  var base="";
+  (function tick(){
+    /* escribe por bloques de HTML ya formados para no romper etiquetas */
+    base=html.slice(0,Math.floor(html.length*Math.min(1,i/plain.length)));
+    term.innerHTML=base+'<span class="caret"></span>';
+    i+=3;
+    if(i<=plain.length&&!reduced)setTimeout(tick,14);
+    else{term.innerHTML=html+'<span class="p">ana@servidor:~$</span> <span class="caret"></span>';if(done)done()}
+  })();
+}
+var sftpData={
+  "/home/ana":[
+    {n:"documentos",d:true},{n:"proyectos",d:true},{n:"copias",d:true},
+    {n:"notas.txt",sz:"2 KB"},{n:"factura-2026-001.pdf",sz:"148 KB"}
+  ],
+  "/home/ana/proyectos":[
+    {n:"..",d:true,up:true},{n:"web",d:true},{n:"scripts",d:true},{n:"README.md",sz:"1 KB"}
+  ],
+  "/home/ana/documentos":[{n:"..",d:true,up:true},{n:"contrato.pdf",sz:"96 KB"}],
+  "/home/ana/copias":[{n:"..",d:true,up:true},{n:"copia-2026-12.tar.gz",sz:"1,2 GB"}]
+};
+var sftpCur="/home/ana";
+function renderSftp(path){
+  sftpCur=path;
+  $("#sftpPath").textContent=path;
+  var list=$("#sftpList");list.innerHTML="";
+  (sftpData[path]||[]).forEach(function(f){
+    var b=document.createElement("button");b.type="button";b.className="file";
+    b.innerHTML=(f.d?"📁 ":"📄 ")+esc(f.n)+(f.sz?'<span class="sz">'+esc(f.sz)+"</span>":"");
+    b.addEventListener("click",function(){
+      $$(".file",list).forEach(function(x){x.classList.remove("sel")});
+      b.classList.add("sel");
+      if(!f.d)return;
+      var next=f.up?path.split("/").slice(0,-1).join("/")||"/home/ana":path+"/"+f.n;
+      if(!sftpData[next])next="/home/ana";
+      renderSftp(next);
+      if($("#syncChk").checked){
+        var term=$("#sshTerm");
+        term.innerHTML=term.innerHTML.replace(/<span class="p">ana@servidor:[^<]*<\/span> <span class="caret"><\/span>/,"")+
+          '<span class="p">ana@servidor:~$</span> <span class="c">cd '+esc(next.replace("/home/ana","~"))+'</span>\n'+
+          '<span class="p">ana@servidor:'+esc(next.replace("/home/ana","~"))+'$</span> <span class="caret"></span>';
+      }
+    });
+    list.appendChild(b);
+  });
+}
+$("#sshConnect").addEventListener("click",function(){
+  $("#sshStatus").textContent="Conectando…";
+  setTimeout(function(){
+    $("#sshStatus").textContent="Conectado · SSH 192.168.1.10";
+    $("#sshStage").hidden=true;$("#sshGrid").hidden=false;
+    renderSftp("/home/ana");
+    typeTerm(sshLines.join(""));
+  },reduced?50:700);
+});
+$("#sshKeyBtn").addEventListener("click",function(){openOverlay("keyOverlay")});
+$("#keyOk").addEventListener("click",function(){
+  $("#keyOverlay").classList.remove("open");
+  $("#sshStatus").textContent="Clave lista: pulsa Conectar";
+});
+
+/* ---------- 7 · pestañas, favorito y portapapeles ---------- */
+var tabs=[
+  {id:1,label:"RDP 192.168.1.50",proto:"RDP",name:"PC de Ana",desc:"Escritorio de Windows de Ana. Portapapeles compartido."},
+  {id:2,label:"VNC 192.168.1.60",proto:"VNC",name:"PC del taller",desc:"Pantalla del taller por VNC."},
+  {id:3,label:"SSH 192.168.1.10",proto:"SSH",name:"Servidor casa",desc:"Terminal y archivos del servidor de casa."}
+];
+var activeTab=1,nextTab=4,savedFav={};
+function renderTabs(){
+  var bar=$("#tabsBar");bar.innerHTML="";
+  tabs.forEach(function(t){
+    var b=document.createElement("button");b.type="button";
+    b.className="tab"+(t.id===activeTab?" on":"");b.setAttribute("role","tab");
+    b.innerHTML='<span class="dot"></span>'+esc(t.label)+' <span class="x" data-x="'+t.id+'" title="Cerrar sesión">×</span>';
+    b.addEventListener("click",function(e){
+      if(e.target.dataset&&e.target.dataset.x){closeTab(t.id);return}
+      activeTab=t.id;renderTabs();
+    });
+    bar.appendChild(b);
+  });
+  var plus=document.createElement("button");plus.type="button";plus.className="tab";plus.textContent="+";
+  plus.title="Nueva pestaña";
+  plus.addEventListener("click",function(){
+    var t={id:nextTab++,label:"Nueva sesión",proto:"—",name:"Sin conexión",desc:"Elige protocolo e IP en la barra superior y pulsa Conectar."};
+    tabs.push(t);activeTab=t.id;renderTabs();
+  });
+  bar.appendChild(plus);
+  var cur=tabs.filter(function(t){return t.id===activeTab})[0];
+  if(cur){
+    $("#tabStage").innerHTML=fakeDesktop(cur.name+" · "+cur.label,cur.desc);
+    $("#tabInfo").textContent="Sesión activa: "+cur.label;
+    $("#tabStatus").textContent=cur.proto==="—"?"Sin conexión":"Conectado";
+  }else{
+    $("#tabStage").innerHTML='<div class="stage" style="min-height:290px"><svg class="logo-big" aria-hidden="true"><use href="#vnsite-logo"/></svg><h4>Cliente VNC/RDP/SSH en el navegador</h4><p>Sin sesiones abiertas. Pulsa + para empezar una.</p></div>';
+    $("#tabInfo").textContent="Sin sesión activa";$("#tabStatus").textContent="Sin conexión";
+  }
+}
+function closeTab(id){
+  tabs=tabs.filter(function(t){return t.id!==id});
+  if(activeTab===id)activeTab=tabs.length?tabs[0].id:0;
+  renderTabs();
+}
+renderTabs();
+$("#tabStar").addEventListener("click",function(){
+  var cur=tabs.filter(function(t){return t.id===activeTab})[0];
+  if(!cur||cur.proto==="—"){$("#favHint").textContent="Primero abre una conexión: la ★ guarda la sesión activa.";return}
+  if(savedFav[cur.id]){$("#favHint").textContent="«"+cur.name+"» ya está en tu libreta como favorito ★.";return}
+  savedFav[cur.id]=true;
+  var card=document.createElement("div");card.className="pc";
+  card.innerHTML='<div class="name">'+esc(cur.name)+' <span class="star on">★</span></div><div class="meta"><span class="pill '+cur.proto.toLowerCase()+'">'+cur.proto+"</span> "+esc(cur.label.split(" ")[1]||"")+" · 🔒</div>"+'<button class="btn sm" type="button">Conectar</button>';
+  $("#favList").appendChild(card);
+  $("#favHint").textContent="Guardado: «"+cur.name+"» ya vive en tu libreta y en esta columna.";
+});
+var clipReady=false;
+$("#clipCopy").addEventListener("click",function(){
+  clipReady=true;
+  $("#clipMsg").textContent="Copiado en tu equipo. Ahora pega en el remoto con Ctrl+V o pulsa el campo.";
+  $("#clipPaste").focus();
+});
+$("#clipPaste").addEventListener("focus",function(){
+  if(!$("#clipChk").checked){$("#clipMsg").textContent="Portapapeles desactivado en la barra: nada cruza entre equipos.";return}
+  if(clipReady&&!this.value){this.value=$("#clipText").textContent;$("#clipMsg").textContent="Pegado en el equipo remoto. Así de simple, en ambos sentidos."}
+});
+
+/* ---------- 8 · columna izquierda ---------- */
+var colPcs=[
+  {name:"PC de Ana",proto:"rdp",addr:"192.168.1.50:3389",fav:true,group:"Oficina / Contabilidad"},
+  {name:"Servidor casa",proto:"ssh",addr:"192.168.1.10:22",fav:true,group:"Casa"},
+  {name:"PC del taller",proto:"vnc",addr:"192.168.1.60:5900",fav:false,group:"Oficina"},
+  {name:"Portátil de Luis",proto:"rdp",addr:"192.168.1.71:3389",fav:false,group:"Oficina"}
+];
+function renderCol(filter){
+  var list=$("#colList");list.innerHTML="";var shown=0;
+  colPcs.forEach(function(pc){
+    var hay=(pc.name+" "+pc.addr).toLowerCase();
+    if(filter&&hay.indexOf(filter.toLowerCase())===-1)return;
+    shown++;
+    var card=document.createElement("div");card.className="pc";
+    card.innerHTML='<div class="name">'+esc(pc.name)+' <button type="button" class="star'+(pc.fav?" on":"")+'" title="Favorito">'+(pc.fav?"★":"☆")+"</button></div>"+
+      '<div class="meta"><span class="pill '+pc.proto+'">'+pc.proto.toUpperCase()+"</span> "+esc(pc.addr)+" · 🔒<br>📁 "+esc(pc.group)+"</div>"+
+      '<button class="btn sm" type="button">Conectar</button>';
+    $(".star",card).addEventListener("click",function(){pc.fav=!pc.fav;renderCol($("#colSearch").value)});
+    $(".btn",card).addEventListener("click",function(){
+      $("#colStageTitle").textContent="Conectando con "+pc.name+"…";
+      $("#colStageText").textContent=pc.proto.toUpperCase()+" "+pc.addr+" con los datos guardados, sin teclear nada.";
+      setTimeout(function(){$("#colStageTitle").textContent="Conectado · "+pc.name},reduced?50:700);
+    });
+    list.appendChild(card);
+  });
+  $("#colEmpty").hidden=shown>0;
+}
+renderCol("");
+$("#colSearch").addEventListener("input",function(){renderCol(this.value)});
+$("#colLibreta").addEventListener("click",function(){
+  document.getElementById("libreta").scrollIntoView({behavior:"auto"});
+});
+
+/* ---------- 9 y 10 · libreta y grupos ---------- */
+var treeData=[
+  {name:"Oficina",open:true,pcs:[
+    {name:"PC del taller",proto:"vnc",addr:"192.168.1.60:5900",fav:false}
+  ],groups:[
+    {name:"Contabilidad",open:true,pcs:[
+      {name:"PC de Ana",proto:"rdp",addr:"192.168.1.50:3389",fav:true},
+      {name:"Portátil de Luis",proto:"rdp",addr:"192.168.1.71:3389",fav:false}
+    ],groups:[]}
+  ]},
+  {name:"Casa",open:true,pcs:[
+    {name:"Servidor casa",proto:"ssh",addr:"192.168.1.10:22",fav:true},
+    {name:"NAS",proto:"ssh",addr:"192.168.1.20:22",fav:false}
+  ],groups:[]}
+];
+function countPcs(g){return g.pcs.length+g.groups.reduce(function(a,s){return a+countPcs(s)},0)}
+function renderGroup(g,path){
+  var wrap=document.createElement("div");wrap.className="group"+(g.open?" open":"");
+  var head=document.createElement("div");head.className="ghead";
+  head.innerHTML='<button type="button" class="chev" aria-label="Desplegar o plegar">▸</button><span>📁</span><span class="gname">'+esc(g.name)+'</span><span class="count">'+countPcs(g)+"</span>"+
+    '<span class="gtools"><button type="button" class="btn sm" data-act="sub">+ Subgrupo</button><button type="button" class="btn sm" data-act="pc">+ PC</button><button type="button" class="btn sm" data-act="ren">Renombrar</button><button type="button" class="btn sm danger" data-act="del">Borrar</button></span>';
+  $(".chev",head).addEventListener("click",function(){g.open=!g.open;wrap.classList.toggle("open",g.open)});
+  $$("[data-act]",head).forEach(function(b){
+    b.addEventListener("click",function(){
+      var msg=$("#treeMsg");
+      if(b.dataset.act==="sub"){g.groups.push({name:"Nuevo subgrupo",open:true,pcs:[],groups:[]});g.open=true;refreshTrees();if(msg)msg.textContent="Subgrupo creado dentro de «"+g.name+"». Ponle el nombre que quieras con Renombrar."}
+      if(b.dataset.act==="pc"){g.pcs.push({name:"PC nuevo",proto:"rdp",addr:"192.168.1.99:3389",fav:false});g.open=true;refreshTrees();if(msg)msg.textContent="Equipo añadido a «"+g.name+"». En la app se abre el diálogo Nuevo PC ya situado en este grupo."}
+      if(b.dataset.act==="ren"){g.name=g.name+" (renombrado)";refreshTrees();if(msg)msg.textContent="En la app escribes el nombre libre que quieras; aquí lo hemos marcado como renombrado."}
+      if(b.dataset.act==="del"){if(msg)msg.textContent="En la app, Borrar pide confirmación antes de eliminar «"+g.name+"». Aquí no borramos nada."}
+    });
+  });
+  wrap.appendChild(head);
+  var kids=document.createElement("div");kids.className="kids";
+  g.pcs.forEach(function(pc){
+    var e=document.createElement("div");e.className="entry";
+    e.innerHTML='<span class="pill '+pc.proto+'">'+pc.proto.toUpperCase()+'</span><span><span class="ename">'+esc(pc.name)+'</span><br><span class="emeta">'+esc(pc.addr)+" · 🔒 contraseña</span></span>"+
+      '<span class="etools"><button type="button" class="star'+(pc.fav?" on":"")+'" title="Favorito">'+(pc.fav?"★":"☆")+'</button><span class="chip">'+esc(path)+'</span><button type="button" class="btn sm">Conectar</button><button type="button" class="btn sm">Editar</button><button type="button" class="btn sm danger">Borrar</button></span>';
+    $(".star",e).addEventListener("click",function(){pc.fav=!pc.fav;refreshTrees()});
+    kids.appendChild(e);
+  });
+  g.groups.forEach(function(s){kids.appendChild(renderGroup(s,path+" / "+s.name))});
+  wrap.appendChild(kids);
+  return wrap;
+}
+function refreshTrees(){
+  [["#libGroups"],["#treeDemo"]].forEach(function(sel){
+    var host=$(sel[0]);if(!host)return;host.innerHTML="";
+    treeData.forEach(function(g){host.appendChild(renderGroup(g,g.name))});
+  });
+}
+refreshTrees();
+$("#addGroupBtn").addEventListener("click",function(){
+  treeData.push({name:"Grupo nuevo",open:true,pcs:[],groups:[]});
+  refreshTrees();
+  $("#treeMsg").textContent="Grupo creado con nombre libre. Dentro puedes meter equipos y subgrupos.";
+});
+function setLibreta(open){
+  $("#libPanel").classList.toggle("open",open);
+  $("#libDim").classList.toggle("on",open);
+}
+$("#openLibreta").addEventListener("click",function(){setLibreta(true)});
+$("#closeLibreta").addEventListener("click",function(){setLibreta(false)});
+$("#libDim").addEventListener("click",function(){setLibreta(false)});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){setLibreta(false);$$(".overlay.open").forEach(function(o){o.classList.remove("open")})}
+});
+
+/* ---------- 11 · Nuevo PC ---------- */
+$("#openNewPc").addEventListener("click",function(){openOverlay("newPcOverlay")});
+$("#npProto").addEventListener("change",function(){$("#npPort").value=protoInfo[this.value].port});
+$("#newPcForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var name=$("#npName").value.trim()||"Ana García";
+  var ip=$("#npIp").value.trim()||"192.168.1.50";
+  $("#newPcOverlay").classList.remove("open");
+  $("#newPcMsg").innerHTML="Guardado en la libreta: <strong>"+esc(name)+"</strong> · "+$("#npProto").value.toUpperCase()+" "+esc(ip)+":"+esc($("#npPort").value)+
+    " · grupo «"+esc($("#npGroup").value)+"»"+($("#npFav").checked?" · ★ favorito en la columna":"")+
+    ($("#npPass").value?" · contraseña guardada cifrada 🔒":" · sin contraseña: la pedirá al conectar")+".";
+});
+
+/* ---------- 12 · importar / exportar ---------- */
+var ioTimer=null;
+function ioToast(text,isErr){
+  var t=$("#ioToast");t.textContent=text;t.className="toast show"+(isErr?" err":"");
+  clearTimeout(ioTimer);ioTimer=setTimeout(function(){t.classList.remove("show")},5200);
+}
+$("#exportBtn").addEventListener("click",function(){openOverlay("exportOverlay")});
+$("#expSecrets").addEventListener("change",function(){$("#expPassFields").hidden=!this.checked;$("#expMsg").textContent=""});
+$("#exportForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  if($("#expSecrets").checked){
+    var p1=$("#expPass1").value,p2=$("#expPass2").value;
+    if(p1.length<8){$("#expMsg").textContent="La frase de paso necesita al menos 8 caracteres.";return}
+    if(p1!==p2){$("#expMsg").textContent="Las dos frases de paso no coinciden.";return}
+    $("#saveName").value="libreta-vnsite-cifrada.json";
+  }else{
+    $("#saveName").value="libreta-vnsite.json";
+  }
+  $("#exportOverlay").classList.remove("open");
+  openOverlay("saveOverlay");
+});
+$("#saveOk").addEventListener("click",function(){
+  $("#saveOverlay").classList.remove("open");
+  if($("#expSecrets").checked){
+    ioToast("Libreta exportada a "+$("#saveName").value+" con contraseñas y claves cifradas con tu frase de paso. Sin ella, el archivo no revela ni los nombres de los equipos.");
+  }else{
+    ioToast("Libreta exportada a JSON. Las contraseñas guardadas no se incluyen en el archivo: al importarla en otro sitio habrá que volver a introducirlas.");
+  }
+  $("#ioHint").textContent="Exportación terminada. Ahora prueba ⬇ Importar para ver la fusión y su resumen.";
+});
+$("#importBtn").addEventListener("click",function(){openOverlay("importOverlay")});
+$("#impFile").addEventListener("change",function(){
+  $("#impPassField").hidden=this.value!=="enc";$("#impMsg").textContent="";
+});
+$("#importForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  if($("#impFile").value==="enc"&&$("#impPass").value.length<8){
+    $("#impMsg").textContent="Frase de paso incorrecta: no se ha importado nada y tu libreta queda intacta.";
+    return;
+  }
+  $("#importOverlay").classList.remove("open");
+  ioToast("Importación terminada: 3 ordenadores y 1 grupo importados, 2 duplicados saltados. Tu libreta anterior se ha conservado y fusionado.");
+});
+
+
+/* ---------- 2 · login ---------- */
+var loginSeenNews=false;
+$("#loginForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var user=$("#loginUser").value.trim(), pass=$("#loginPass").value;
+  if(!user||pass.length<8){
+    $("#loginErr").textContent="Usuario o contraseña incorrectos";
+    var card=$("#loginForm");card.classList.remove("shake");void card.offsetWidth;card.classList.add("shake");
+    return;
+  }
+  $("#loginErr").textContent="";
+  var isAdmin=user.toLowerCase()!=="luis";
+  $("#loginWho").innerHTML="<b>"+esc(user)+"</b>"+(isAdmin?" (admin)":"");
+  $("#loginUsersBtn").hidden=!isAdmin;
+  $("#loginDoneText").textContent=isAdmin
+    ? "Ya estás dentro: arriba a la derecha, tu cuenta con «(admin)», el botón Usuarios y Salir. Tu libreta te espera en la columna izquierda."
+    : "Ya estás dentro como usuario normal: tu cuenta y Salir, sin botón Usuarios. Tu libreta te espera en la columna izquierda.";
+  $("#loginWrap").hidden=true;$("#loginDone").hidden=false;
+  if(!loginSeenNews){loginSeenNews=true;setTimeout(function(){openOverlay("newsOverlay")},reduced?50:650)}
+});
+$("#newsOk").addEventListener("click",function(){$("#newsOverlay").classList.remove("open")});
+$("#loginOutBtn").addEventListener("click",function(){
+  $("#loginDone").hidden=true;$("#loginWrap").hidden=false;$("#loginPass").value="";
+  $("#loginErr").textContent="Sesión cerrada. Entra de nuevo cuando quieras.";
+});
+
+/* ---------- 14 · gestión de usuarios ---------- */
+var ME="ana";
+var users=[{name:"ana",role:"admin"},{name:"luis",role:"user"},{name:"maria",role:"user"}];
+var pendingDelete=null;
+function uMsg(t,err){var m=$("#uMsg");m.textContent=t;m.className="u-msg"+(err?" err":"")}
+function adminCount(){return users.filter(function(u){return u.role==="admin"}).length}
+function renderUsers(){
+  $("#uList").innerHTML=users.map(function(u,i){
+    return '<div class="u-row" data-i="'+i+'">'
+      +'<span><input class="fld u-name" value="'+esc(u.name)+'" aria-label="Nombre de la cuenta">'
+      +(u.name===ME?' <span class="you">(tú)</span>':"")+'</span>'
+      +'<select class="fld u-role" aria-label="Rol de '+esc(u.name)+'">'
+      +'<option value="user"'+(u.role==="user"?" selected":"")+'>Usuario</option>'
+      +'<option value="admin"'+(u.role==="admin"?" selected":"")+'>Admin</option></select>'
+      +'<input class="fld u-pass" type="password" placeholder="Nueva contraseña" aria-label="Nueva contraseña de '+esc(u.name)+'" autocomplete="new-password">'
+      +'<button class="btn sm u-save" type="button">Guardar</button>'
+      +'<button class="btn sm danger u-del" type="button"'+(u.name===ME?" disabled title=\"No puedes borrar tu propia cuenta\"":"")+'>Borrar</button>'
+      +'</div>';
+  }).join("");
+  $$("#uList .u-row").forEach(function(row){
+    var i=+row.getAttribute("data-i");
+    row.querySelector(".u-save").addEventListener("click",function(){
+      var u=users[i], name=row.querySelector(".u-name").value.trim(),
+          role=row.querySelector(".u-role").value, pass=row.querySelector(".u-pass").value;
+      if(!name){uMsg("El nombre no puede quedar vacío.",true);return}
+      if(users.some(function(x,j){return j!==i&&x.name.toLowerCase()===name.toLowerCase()})){uMsg("Ese usuario ya existe",true);return}
+      if(u.role==="admin"&&role!=="admin"&&adminCount()<=1){uMsg("Debe quedar al menos un administrador",true);renderUsers();return}
+      if(pass&&pass.length<8){uMsg("La contraseña necesita al menos 8 caracteres.",true);return}
+      var renamed=u.name!==name; if(u.name===ME)ME=name;
+      u.name=name;u.role=role;renderUsers();
+      uMsg(pass
+        ? (name===ME?"Tu contraseña se ha cambiado.":"Contraseña de «"+name+"» cambiada: sus sesiones abiertas se han cerrado y entrará con la nueva.")
+        : "Cuenta «"+name+"» guardada"+(renamed?" con su nuevo nombre":"")+" · rol "+(role==="admin"?"Admin":"Usuario")+".");
+    });
+    var del=row.querySelector(".u-del");
+    if(del&&!del.disabled)del.addEventListener("click",function(){
+      pendingDelete=i;
+      $("#uDelText").textContent="¿Borrar la cuenta «"+users[i].name+"» y su libreta?";
+      openOverlay("uDelOverlay");
+    });
+  });
+}
+renderUsers();
+$("#openUsers").addEventListener("click",function(){openOverlay("usersOverlay")});
+$("#uCreateForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var name=$("#uNewName").value.trim(), pass=$("#uNewPass").value, role=$("#uNewRole").value;
+  if(!name){uMsg("Escribe un nombre para la cuenta nueva.",true);return}
+  if(users.some(function(u){return u.name.toLowerCase()===name.toLowerCase()})){uMsg("Ese usuario ya existe",true);return}
+  if(pass.length<8){uMsg("La contraseña necesita al menos 8 caracteres.",true);return}
+  users.push({name:name,role:role});renderUsers();
+  $("#uNewName").value="";$("#uNewPass").value="";
+  uMsg("Cuenta «"+name+"» creada como "+(role==="admin"?"Admin":"Usuario")+". Al entrar verá su libreta vacía, lista para estrenar.");
+});
+$("#uDelOk").addEventListener("click",function(){
+  if(pendingDelete===null)return;
+  var u=users[pendingDelete];
+  if(u.role==="admin"&&adminCount()<=1){
+    $("#uDelOverlay").classList.remove("open");uMsg("Debe quedar al menos un administrador",true);pendingDelete=null;return;
+  }
+  users.splice(pendingDelete,1);pendingDelete=null;renderUsers();
+  $("#uDelOverlay").classList.remove("open");
+  uMsg("Cuenta «"+u.name+"» borrada, junto con su libreta y sus preferencias.");
+});
+
+/* ---------- arranques automáticos al llegar a cada sección ---------- */
+function autoStart(id){
+  if(id==="bienvenida")playIntro();
+  if(id==="ventana")setTimeout(playTour,reduced?50:500);
+  if(id==="libreta")setTimeout(function(){setLibreta(true)},reduced?50:900);
+  if(id==="usuarios")setTimeout(function(){openOverlay("usersOverlay")},reduced?50:900);
+}
+})();
+</script>
+</body>
+</html>
