@@ -88,6 +88,7 @@ fn list_monitors(window: tauri::WebviewWindow) -> Result<serde_json::Value, Stri
                 "left": pos.x, "top": pos.y,
                 "width": size.width, "height": size.height,
                 "scale": m.scale_factor(),
+                "physical": true,
                 "primary": is_primary,
                 "name": m.name().cloned().unwrap_or_default(),
             })
@@ -123,7 +124,17 @@ fn span_window(
         .set_size(PhysicalSize::new(rect.width, rect.height))
         .map_err(|e| e.to_string())?;
     let _ = window.set_focus();
-    Ok(serde_json::json!({ "note": "ventana extendida a todas las pantallas" }))
+    let inner = window.inner_size().unwrap_or(PhysicalSize::new(0, 0));
+    let outer = window.outer_size().unwrap_or(PhysicalSize::new(0, 0));
+    let pos = window
+        .outer_position()
+        .unwrap_or(PhysicalPosition::new(0, 0));
+    Ok(serde_json::json!({
+        "note": format!(
+            "ventana extendida; inner físico {}x{}, outer {}x{} en {},{}",
+            inner.width, inner.height, outer.width, outer.height, pos.x, pos.y
+        )
+    }))
 }
 
 #[tauri::command]

@@ -500,3 +500,24 @@ dialog textarea {
   background: #16202f; color: #cfe0f5; border: 1px solid #3a4c6b; border-radius: 8px;
 }
 .ap-more:hover, .ab-more:hover { background: #1d2c42; }
+
+/* ---------- Spike multimonitor: modo span ----------
+   Con la ventana abarcando todas las pantallas, el chrome de vnsite
+   desaparece y el canvas llena la ventana entera, sin bandas: el
+   escritorio remoto ya viene con la geometría de la unión física. */
+body.span-mode #toolbar,
+body.span-mode #address-book,
+body.span-mode #session-tabs,
+body.span-mode #address-page,
+body.span-mode #address-page-scrim { display: none !important; }
+body.span-mode #workspace { height: 100vh; }
+body.span-mode #screen-wrap { width: 100vw; height: 100vh; }
+.screen canvas.rdp-canvas.span-canvas { object-fit: fill; }
+#span-exit-btn {
+  position: fixed; top: 10px; right: 10px; z-index: 10000;
+  padding: 6px 12px; font-size: 12.5px; font-weight: 600;
+  background: rgba(24, 33, 48, .55); color: #dbe6f5;
+  border: 1px solid rgba(125, 180, 255, .45); border-radius: 8px;
+  opacity: .35; transition: opacity .15s;
+}
+#span-exit-btn:hover, #span-exit-btn:focus-visible { opacity: 1; }

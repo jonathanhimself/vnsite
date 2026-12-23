@@ -289,7 +289,7 @@ class VnSiteApp(Gtk.Application):
             monitors.append({
                 "left": geo.x * scale, "top": geo.y * scale,
                 "width": geo.width * scale, "height": geo.height * scale,
-                "scale": scale,
+                "scale": scale, "physical": True,
                 "primary": geo.x == 0 and geo.y == 0,
                 "name": mon.get_model() or mon.get_connector() or "",
             })

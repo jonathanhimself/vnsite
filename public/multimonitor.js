@@ -17,15 +17,23 @@ const int = (v) => Math.round(Number(v) || 0);
 
 // Normaliza la lista que venga de cualquier carcasa (GTK, Tauri, web):
 // descarta entradas sin tamaño, limita a 16 y garantiza un primario.
+// Todo queda en píxeles FÍSICOS: Tauri y GTK ya entregan físico
+// (physical:true); la web (getScreenDetails) entrega píxeles CSS, así
+// que con physical:false se multiplica geometría y posición por la
+// escala/DPI de cada pantalla. El layout RDP y el canvas van en físico.
 export function normalizeMonitors(list) {
   const monitors = (Array.isArray(list) ? list : [])
-    .map((m) => ({
-      left: int(m && m.left), top: int(m && m.top),
-      width: int(m && m.width), height: int(m && m.height),
-      scale: Number(m && m.scale) > 0 ? Number(m.scale) : 1,
-      primary: !!(m && m.primary),
-      name: String((m && m.name) || ''),
-    }))
+    .map((m) => {
+      const scale = Number(m && m.scale) > 0 ? Number(m.scale) : 1;
+      const k = m && m.physical === false ? scale : 1;
+      return {
+        left: int((m && m.left) * k), top: int((m && m.top) * k),
+        width: int((m && m.width) * k), height: int((m && m.height) * k),
+        scale,
+        primary: !!(m && m.primary),
+        name: String((m && m.name) || ''),
+      };
+    })
     .filter((m) => m.width >= 200 && m.height >= 200)
     .slice(0, MAX_MONITORS);
   if (monitors.length && !monitors.some((m) => m.primary)) {
@@ -93,4 +101,59 @@ export function describeMonitors(monitors) {
     .map((m) => `${m.width}×${m.height}@${m.left},${m.top}`
       + `${m.scale !== 1 ? ` ×${m.scale}` : ''}${m.primary ? ' (primaria)' : ''}`)
     .join(' · ');
+}
+
+// Mapeo ratón -> píxeles del canvas. Con object-fit:contain hay bandas
+// que corregir; en modo span el canvas se estira a llenar (fill) y el
+// mapeo es proporcional directo, sin desplazamiento. Función pura para
+// poder probarla: rect es el getBoundingClientRect del canvas (CSS px).
+export function mapPointerToCanvas(clientX, clientY, rect, canvasWidth, canvasHeight, fit = 'contain') {
+  if (!rect || rect.width <= 0 || rect.height <= 0 || canvasWidth <= 0 || canvasHeight <= 0) {
+    return { x: 0, y: 0 };
+  }
+  let scaleX; let scaleY; let ox = 0; let oy = 0;
+  if (fit === 'fill') {
+    scaleX = rect.width / canvasWidth;
+    scaleY = rect.height / canvasHeight;
+  } else {
+    scaleX = scaleY = Math.min(rect.width / canvasWidth, rect.height / canvasHeight);
+    ox = (rect.width - canvasWidth * scaleX) / 2;
+    oy = (rect.height - canvasHeight * scaleY) / 2;
+  }
+  return {
+    x: Math.max(0, Math.min(canvasWidth - 1, Math.round((clientX - rect.left - ox) / scaleX))),
+    y: Math.max(0, Math.min(canvasHeight - 1, Math.round((clientY - rect.top - oy) / scaleY))),
+  };
+}
+
+// Descripción completa de un error para el registro del spike: nunca
+// «[object Object]». IronRDP WASM lanza IronError con kind() y
+// backtrace(); el resto cae a message/name/JSON/String según haya.
+export function formatSpikeError(err) {
+  if (err === null || err === undefined || typeof err !== 'object') return String(err);
+  const parts = [];
+  try {
+    if (typeof err.kind === 'function') parts.push(`kind=${err.kind()}`);
+  } catch { /* objeto liberado */ }
+  try {
+    if (typeof err.backtrace === 'function') {
+      const bt = err.backtrace();
+      if (bt) parts.push(`backtrace=${bt}`);
+    }
+  } catch { /* objeto liberado */ }
+  if (err.message) parts.push(String(err.message));
+  else if (err.name && err.name !== 'Object') parts.push(String(err.name));
+  if (!parts.length) {
+    try {
+      const json = JSON.stringify(err);
+      if (json && json !== '{}') parts.push(json);
+    } catch { /* circular */ }
+  }
+  if (!parts.length) {
+    const text = String(err);
+    parts.push(text === '[object Object]'
+      ? `objeto sin mensaje (claves: ${Object.keys(err).join(', ') || 'ninguna'})`
+      : text);
+  }
+  return parts.join(' · ');
 }

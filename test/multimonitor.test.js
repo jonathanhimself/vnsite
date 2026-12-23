@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeMonitors, unionRect, monitorLayoutArray, wideDesktopSize, monitorAt,
+  mapPointerToCanvas, formatSpikeError,
 } from '../public/multimonitor.js';
 
 const two = [
@@ -59,4 +60,39 @@ test('wideDesktopSize: unión con ancho par y límites de Display Control', () =
 test('monitorAt encuentra la pantalla del punto o cae a la primaria', () => {
   assert.equal(monitorAt(two, 2000, 100).width, 2560);
   assert.equal(monitorAt(two, 100, 5000).primary, true);
+});
+
+test('normalizeMonitors convierte CSS a físico con physical:false y DPI', () => {
+  const list = normalizeMonitors([
+    { left: 0, top: 0, width: 1536, height: 864, scale: 1.25, physical: false, primary: true },
+    { left: 1536, top: 0, width: 1920, height: 1080, scale: 1, physical: false },
+  ]);
+  assert.deepEqual(list.map((m) => [m.left, m.width, m.height]),
+    [[0, 1920, 1080], [1536, 1920, 1080]]);
+  // physical:true (Tauri/GTK) no se toca aunque la escala no sea 1.
+  const phys = normalizeMonitors([
+    { left: 0, top: 0, width: 2560, height: 1440, scale: 1.25, physical: true, primary: true },
+  ]);
+  assert.equal(phys[0].width, 2560);
+});
+
+test('mapPointerToCanvas: fill sin desplazamiento, contain con bandas', () => {
+  const rect = { left: 0, top: 0, width: 4096, height: 1152 };
+  // Span 5120x1440 en ventana CSS 4096x1152 (DPR 1,25): esquinas exactas.
+  assert.deepEqual(mapPointerToCanvas(0, 0, rect, 5120, 1440, 'fill'), { x: 0, y: 0 });
+  assert.deepEqual(mapPointerToCanvas(4095, 1151, rect, 5120, 1440, 'fill'), { x: 5119, y: 1439 });
+  assert.deepEqual(mapPointerToCanvas(2048, 576, rect, 5120, 1440, 'fill'), { x: 2560, y: 720 });
+  // Contain: canvas 1920x1080 en rect 1000x1000, bandas arriba/abajo.
+  const sq = { left: 100, top: 50, width: 1000, height: 1000 };
+  assert.deepEqual(mapPointerToCanvas(100, 50 + 219, sq, 1920, 1080), { x: 0, y: 0 });
+  assert.deepEqual(mapPointerToCanvas(600, 550, sq, 1920, 1080), { x: 960, y: 540 });
+});
+
+test('formatSpikeError nunca devuelve [object Object]', () => {
+  const iron = { kind: () => 6, backtrace: () => 'bt-line' };
+  assert.equal(formatSpikeError(iron), 'kind=6 · backtrace=bt-line');
+  assert.equal(formatSpikeError(new Error('boom')), 'boom');
+  assert.match(formatSpikeError({}), /objeto sin mensaje/);
+  assert.equal(formatSpikeError('texto'), 'texto');
+  assert.equal(formatSpikeError(null), 'null');
 });
