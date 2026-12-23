@@ -1,3 +1,11 @@
 node_modules/
 .env
 data/
+
+# App Windows (Tauri): artefactos generados
+windows/src-tauri/target/
+windows/src-tauri/binaries/
+windows/src-tauri/gen/
+windows/src-tauri/icons/*.png
+windows/src-tauri/icons/*.ico
+windows/src-tauri/icons/*.icns

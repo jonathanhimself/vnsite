@@ -1,0 +1,28 @@
+[package]
+name = "vnsite-windows"
+version = "0.2.15"
+description = "Cliente VNC/RDP/SSH de escritorio para Windows (Tauri + WebView2)"
+edition = "2021"
+
+[lib]
+name = "vnsite_windows_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Diálogo nativo de guardar para exportar la libreta (equivalente GTK).
+rfd = "0.15"
+# Enlaces externos al navegador del sistema.
+open = "5"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
