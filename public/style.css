@@ -495,3 +495,8 @@ dialog textarea {
   .ap-children { margin-left: 8px; padding-left: 10px; }
   .ap-move { max-width: 150px; }
 }
+.ap-more, .ab-more {
+  display: block; margin: 10px auto; padding: 8px 16px; cursor: pointer;
+  background: #16202f; color: #cfe0f5; border: 1px solid #3a4c6b; border-radius: 8px;
+}
+.ap-more:hover, .ab-more:hover { background: #1d2c42; }
