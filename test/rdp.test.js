@@ -178,5 +178,6 @@ test('diálogos de credenciales: Enter conecta, no cancela', async () => {
     assert.match(app, new RegExp(`\\$\\('${cancelId}'\\).*close\\('cancel'\\)`, 's'));
   }
   // returnValue se resetea antes de abrir: un Esc no hereda el «ok» anterior.
-  assert.equal((app.match(/returnValue = 'cancel';/g) || []).length, 2);
+  // 2 diálogos de credenciales + el diálogo del spike multimonitor.
+  assert.equal((app.match(/returnValue = 'cancel';/g) || []).length, 3);
 });

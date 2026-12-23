@@ -390,7 +390,8 @@ test('guardar: en GTK manda el puente nativo, no la descarga blob', async () => 
   assert.ok(app.includes('saveViaNative'));
 
   const gtk = fs.readFileSync(path.join(root, 'gtk/vnsite_gtk.py'), 'utf8');
-  assert.ok(gtk.includes('register_script_message_handler("vnsiteSaveFile"'));
+  assert.ok(gtk.includes('"vnsiteSaveFile", "vnsiteMonitors"'));
+  assert.ok(gtk.includes('register_script_message_handler(handler'));
   assert.ok(gtk.includes('script-message-received::vnsiteSaveFile'));
   assert.ok(gtk.includes('user_content_manager=manager'));
   // El interceptor de enlaces externos ya no se traga los blob:/data:.

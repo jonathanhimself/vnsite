@@ -1,6 +1,6 @@
 [package]
 name = "vnsite-windows"
-version = "0.2.16"
+version = "0.2.17"
 description = "Cliente VNC/RDP/SSH de escritorio para Windows (Tauri + WebView2)"
 edition = "2021"
 

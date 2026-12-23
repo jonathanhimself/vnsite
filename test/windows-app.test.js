@@ -52,10 +52,17 @@ test('windows: puente de guardar equivalente al GTK, sin tocar el frontend', () 
   assert.ok(lib.includes('Guardar libreta de vnsite'));
 });
 
-test('windows: la página solo puede invocar save_file desde loopback', () => {
+test('windows: la página solo puede invocar los puentes desde loopback', () => {
   assert.deepEqual(capability.windows, ['main']);
   assert.deepEqual(capability.remote.urls, ['http://127.0.0.1:*']);
-  assert.deepEqual(capability.permissions, ['allow-save-file']);
+  assert.deepEqual(capability.permissions, [
+    'allow-save-file',
+    // Spike multimonitor: enumerar pantallas y abarcar/restaurar ventana.
+    'allow-list-monitors', 'allow-span-window',
+    'allow-fullscreen-one', 'allow-restore-window',
+  ]);
+  assert.ok(lib.includes('window.vnsiteMonitors'));
+  assert.ok(lib.includes('available_monitors'));
 });
 
 test('windows: workflow compila en Windows y sube los instaladores', () => {

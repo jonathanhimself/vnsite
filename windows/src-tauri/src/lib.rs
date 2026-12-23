@@ -18,7 +18,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent,
+    WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 
 /// Puente JS->Rust para guardar la libreta exportada, equivalente al
 /// puente JS->Python de la app GTK: la página ya sabe hablar con
@@ -45,6 +48,112 @@ window.webkit.messageHandlers.vnsiteSaveFile = {
 "#;
 
 struct Backend(Mutex<Option<Child>>);
+
+/// Spike multimonitor: puente de pantallas para el cliente compartido,
+/// misma interfaz window.vnsiteMonitors que en la app GTK.
+const MONITORS_BRIDGE: &str = r#"
+window.vnsiteMonitors = {
+  list: function () { return window.__TAURI__.core.invoke('list_monitors'); },
+  span: function (rect) { return window.__TAURI__.core.invoke('span_window', { rect: rect }); },
+  restore: function () { return window.__TAURI__.core.invoke('restore_window'); },
+  fullscreenOne: function () { return window.__TAURI__.core.invoke('fullscreen_one'); }
+};
+"#;
+
+/// Geometría previa a abarcar pantallas, para restaurar al salir.
+struct SavedWindow(Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>, bool)>>);
+
+#[derive(serde::Deserialize)]
+struct SpanRect {
+    left: i32,
+    top: i32,
+    width: u32,
+    height: u32,
+}
+
+#[tauri::command]
+fn list_monitors(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    let primary = window.primary_monitor().map_err(|e| e.to_string())?;
+    let monitors = window.available_monitors().map_err(|e| e.to_string())?;
+    let list: Vec<serde_json::Value> = monitors
+        .iter()
+        .map(|m| {
+            let pos = m.position();
+            let size = m.size();
+            let is_primary = primary
+                .as_ref()
+                .map(|p| p.position() == pos && p.size() == size)
+                .unwrap_or(pos.x == 0 && pos.y == 0);
+            serde_json::json!({
+                "left": pos.x, "top": pos.y,
+                "width": size.width, "height": size.height,
+                "scale": m.scale_factor(),
+                "primary": is_primary,
+                "name": m.name().cloned().unwrap_or_default(),
+            })
+        })
+        .collect();
+    Ok(serde_json::Value::Array(list))
+}
+
+#[tauri::command]
+fn span_window(
+    window: tauri::WebviewWindow,
+    saved: tauri::State<'_, SavedWindow>,
+    rect: SpanRect,
+) -> Result<serde_json::Value, String> {
+    if rect.width < 200 || rect.height < 200 {
+        return Err("rectángulo no válido".to_string());
+    }
+    {
+        let mut guard = saved.0.lock().map_err(|e| e.to_string())?;
+        if guard.is_none() {
+            let pos = window.outer_position().map_err(|e| e.to_string())?;
+            let size = window.outer_size().map_err(|e| e.to_string())?;
+            let decorated = window.is_decorated().unwrap_or(true);
+            *guard = Some((pos, size, decorated));
+        }
+    }
+    let _ = window.set_fullscreen(false);
+    let _ = window.set_decorations(false);
+    window
+        .set_position(PhysicalPosition::new(rect.left, rect.top))
+        .map_err(|e| e.to_string())?;
+    window
+        .set_size(PhysicalSize::new(rect.width, rect.height))
+        .map_err(|e| e.to_string())?;
+    let _ = window.set_focus();
+    Ok(serde_json::json!({ "note": "ventana extendida a todas las pantallas" }))
+}
+
+#[tauri::command]
+fn fullscreen_one(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    window.set_fullscreen(true).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "note": "pantalla completa en la pantalla actual" }))
+}
+
+#[tauri::command]
+fn restore_window(
+    window: tauri::WebviewWindow,
+    saved: tauri::State<'_, SavedWindow>,
+) -> Result<serde_json::Value, String> {
+    let _ = window.set_fullscreen(false);
+    let previous = {
+        let mut guard = saved.0.lock().map_err(|e| e.to_string())?;
+        guard.take()
+    };
+    if let Some((pos, size, decorated)) = previous {
+        let _ = window.set_decorations(decorated);
+        let _ = window.set_position(pos);
+        let _ = window.set_size(size);
+    } else {
+        let _ = window.set_decorations(true);
+        let _ = window.set_size(LogicalSize::new(1280.0, 800.0));
+        let _ = window.set_position(LogicalPosition::new(80.0, 80.0));
+    }
+    Ok(serde_json::json!({ "note": "ventana restaurada" }))
+}
+
 
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -237,7 +346,14 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![save_file])
+        .manage(SavedWindow(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![
+            save_file,
+            list_monitors,
+            span_window,
+            fullscreen_one,
+            restore_window
+        ])
         .setup(move |app| {
             let child = start_backend(app.handle(), port)
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
@@ -250,6 +366,7 @@ pub fn run() {
                 .title("Cliente VNC/RDP/SSH")
                 .inner_size(1280.0, 800.0)
                 .initialization_script(SAVE_BRIDGE)
+                .initialization_script(MONITORS_BRIDGE)
                 .on_navigation(move |url| {
                     // Solo el cliente local dentro de la app; los enlaces
                     // externos van al navegador del sistema, como en GTK.
