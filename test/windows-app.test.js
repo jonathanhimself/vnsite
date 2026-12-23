@@ -62,7 +62,7 @@ test('windows: workflow compila en Windows y sube los instaladores', () => {
   assert.ok(workflow.includes('runs-on: windows-latest'));
   assert.ok(workflow.includes('workflow_dispatch'));
   assert.ok(workflow.includes('prepare-sidecar.ps1'));
-  assert.ok(workflow.includes('tauri icon ../public/icon-512.png'));
+  assert.ok(workflow.includes('tauri icon ../public/app-icon.svg'));
   assert.ok(workflow.includes('tauri build --bundles nsis,msi'));
   assert.ok(workflow.includes('upload-artifact'));
 });
