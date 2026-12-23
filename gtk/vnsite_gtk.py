@@ -30,7 +30,7 @@ except (ValueError, ImportError):  # Debian 12 (bookworm): WebKit2GTK 4.1
     gi.require_version("WebKit2", "4.1")
     from gi.repository import WebKit2 as WebKit
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 APP_ID = "pro.gutierrez.vnsite"
 
@@ -125,10 +125,14 @@ class VnSiteApp(Gtk.Application):
             manager = WebKit.UserContentManager()
             manager.connect("script-message-received::vnsiteSaveFile",
                             self.on_save_file_message)
-            try:  # WebKitGTK 6.0: (nombre, mundo)
-                manager.register_script_message_handler("vnsiteSaveFile", None)
-            except TypeError:  # WebKit2GTK 4.1: solo nombre
-                manager.register_script_message_handler("vnsiteSaveFile")
+            # Spike multimonitor: pantallas locales y ventana abarcando.
+            manager.connect("script-message-received::vnsiteMonitors",
+                            self.on_monitors_message)
+            for handler in ("vnsiteSaveFile", "vnsiteMonitors"):
+                try:  # WebKitGTK 6.0: (nombre, mundo)
+                    manager.register_script_message_handler(handler, None)
+                except TypeError:  # WebKit2GTK 4.1: solo nombre
+                    manager.register_script_message_handler(handler)
         except Exception:
             manager = None  # sin puente se cae a la descarga de siempre
         try:
@@ -269,6 +273,81 @@ class VnSiteApp(Gtk.Application):
 
         chooser.connect("response", on_response)
         chooser.show()
+
+
+    # ----- Spike multimonitor: puente de pantallas -----
+    def _monitors(self):
+        display = Gdk.Display.get_default()
+        monitors = []
+        if display is None:
+            return monitors
+        model = display.get_monitors()
+        for i in range(model.get_n_items()):
+            mon = model.get_item(i)
+            geo = mon.get_geometry()
+            scale = mon.get_scale_factor() or 1
+            monitors.append({
+                "left": geo.x * scale, "top": geo.y * scale,
+                "width": geo.width * scale, "height": geo.height * scale,
+                "scale": scale, "physical": True,
+                "primary": geo.x == 0 and geo.y == 0,
+                "name": mon.get_model() or mon.get_connector() or "",
+            })
+        return monitors
+
+    def _notify_monitors_result(self, detail):
+        script = ("window.dispatchEvent(new CustomEvent("
+                  "'vnsite-monitors-result', {detail: %s}))" % json.dumps(detail))
+        try:
+            self.webview.evaluate_javascript(script, -1, None, None, None, None)
+        except Exception:
+            try:
+                self.webview.evaluate_javascript(script, None, None, None)
+            except Exception:
+                pass
+
+    def on_monitors_message(self, _manager, value):
+        try:
+            raw = value.to_string()
+        except AttributeError:
+            raw = value.get_js_value().to_string()
+        req_id = None
+        try:
+            payload = json.loads(raw)
+            req_id = payload.get("id")
+            action = payload.get("action")
+            win = self.window
+            if action == "list":
+                result = self._monitors()
+            elif action == "span":
+                rect = payload.get("rect") or {}
+                width = int(rect.get("width") or 0)
+                height = int(rect.get("height") or 0)
+                if width < 200 or height < 200:
+                    raise ValueError("rectángulo no válido")
+                # En Wayland el compositor decide posición y tamaño: esto
+                # es un intento, y el spike lo registra tal cual salga.
+                win.unfullscreen()
+                win.set_decorated(False)
+                win.set_default_size(width, height)
+                win.present()
+                result = {"note": "GTK: tamaño pedido; en Wayland manda el compositor"}
+            elif action == "fullscreen-one":
+                win.fullscreen()
+                result = {"note": "GTK fullscreen en la pantalla actual"}
+            elif action == "restore":
+                win.unfullscreen()
+                win.set_decorated(True)
+                win.set_default_size(1280, 800)
+                win.present()
+                result = {"note": "ventana restaurada"}
+            else:
+                raise ValueError("acción no válida")
+            self._notify_monitors_result(
+                {"id": req_id, "ok": True, "result": result})
+        except Exception as err:
+            self._notify_monitors_result(
+                {"id": req_id, "ok": False, "error": str(err)})
 
     def on_download_started(self, _view, download):
         download.connect("decide-destination", self.on_download_destination)

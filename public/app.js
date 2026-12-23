@@ -5,6 +5,10 @@ import {
 import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
 import { buildTree, groupOptions, groupPath, ROW_LIMIT, isLargeAddressBook, pageOf, groupCollapsed } from './groups.js';
 import {
+  normalizeMonitors, unionRect, monitorLayoutArray, wideDesktopSize, describeMonitors,
+  mapPointerToCanvas, formatSpikeError,
+} from './multimonitor.js';
+import {
   isEncryptedExport, hasWebCrypto, encryptAddressBook, decryptAddressBook,
   pickSaveHandle, writeToHandle, downloadText, hasNativeSave,
   saveViaNative, saveCapability,
@@ -596,11 +600,307 @@ $('cad-btn').addEventListener('click', () => {
   if (session && session.connected && session.rfb) session.rfb.sendCtrlAltDel();
   else if (session && session.connected && session.rdp) sendCtrlAltDelRdp(session);
 });
-$('fullscreen-btn').addEventListener('click', () => {
-  const el = $('screen-wrap');
-  if (document.fullscreenElement) document.exitFullscreen();
-  else el.requestFullscreen();
+
+// ---------- Spike multimonitor RDP ----------
+// Prueba de viabilidad: pantalla completa en una pantalla, en todas con
+// layout multimonitor real (extensión monitor_layout de IronRDP) o en
+// todas con escritorio ancho único (resize). El registro en pantalla dice
+// qué se envió y qué tamaño devolvió el servidor, para saber qué
+// escenario es el real. Las carcasas nativas exponen window.vnsiteMonitors
+// {list, span, restore, fullscreenOne}; en web se intenta
+// getScreenDetails() (Chrome/Edge, con permiso).
+let spikeState = null; // {sessionId, mode, prev:{width,height}, monitors}
+
+function spikeLog(msg) {
+  console.log('[spike-multimonitor]', msg);
+  let panel = $('spike-log');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'spike-log';
+    panel.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;'
+      + 'max-width:min(560px,92vw);max-height:46vh;overflow:auto;background:rgba(10,14,22,.94);'
+      + 'color:#d7f9e8;border:1px solid #2b6cb0;border-radius:10px;padding:10px 12px;'
+      + 'font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap';
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px';
+    const title = document.createElement('strong');
+    title.textContent = 'Spike multimonitor';
+    const reconnect = document.createElement('button');
+    reconnect.id = 'spike-reconnect';
+    reconnect.type = 'button';
+    reconnect.textContent = 'Reconectar con layout';
+    reconnect.hidden = true;
+    reconnect.addEventListener('click', spikeReconnectWithLayout);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Cerrar registro';
+    close.addEventListener('click', () => panel.remove());
+    head.append(title, reconnect, close);
+    const body = document.createElement('div');
+    body.id = 'spike-log-body';
+    panel.append(head, body);
+    document.body.appendChild(panel);
+  }
+  const body = $('spike-log-body');
+  body.textContent += `${new Date().toLocaleTimeString()} ${msg}\n`;
+  panel.scrollTop = panel.scrollHeight;
+}
+
+
+// Puente GTK: la carcasa registra el handler vnsiteMonitors; aquí lo
+// envolvemos en la interfaz común window.vnsiteMonitors con promesas.
+if (!window.vnsiteMonitors
+    && window.webkit && window.webkit.messageHandlers
+    && window.webkit.messageHandlers.vnsiteMonitors) {
+  let nextReq = 1;
+  const pending = new Map();
+  window.addEventListener('vnsite-monitors-result', (e) => {
+    const d = e.detail || {};
+    const entry = pending.get(d.id);
+    if (!entry) return;
+    pending.delete(d.id);
+    if (d.ok) entry.resolve(d.result);
+    else entry.reject(new Error(d.error || 'puente de pantallas'));
+  });
+  const call = (action, rect) => new Promise((resolve, reject) => {
+    const id = nextReq++;
+    pending.set(id, { resolve, reject });
+    setTimeout(() => {
+      if (pending.delete(id)) reject(new Error('sin respuesta del puente de pantallas'));
+    }, 5000);
+    window.webkit.messageHandlers.vnsiteMonitors.postMessage(
+      JSON.stringify({ id, action, rect: rect || null }));
+  });
+  window.vnsiteMonitors = {
+    list: () => call('list'),
+    span: (rect) => call('span', rect),
+    restore: () => call('restore'),
+    fullscreenOne: () => call('fullscreen-one'),
+  };
+}
+
+async function listLocalMonitors() {
+  try {
+    if (window.vnsiteMonitors && window.vnsiteMonitors.list) {
+      return normalizeMonitors(await window.vnsiteMonitors.list());
+    }
+  } catch (err) { spikeLog(`Puente nativo de pantallas falló: ${formatSpikeError(err)}`); }
+  try {
+    if (window.getScreenDetails) {
+      const details = await window.getScreenDetails();
+      return normalizeMonitors(details.screens.map((sc) => ({
+        left: sc.left, top: sc.top, width: sc.width, height: sc.height,
+        // getScreenDetails da píxeles CSS: physical:false hace que
+        // normalizeMonitors convierta a físicos con el DPI de cada una.
+        scale: sc.devicePixelRatio || window.devicePixelRatio || 1,
+        physical: false, primary: sc.isPrimary,
+        name: sc.label || '',
+      })));
+    }
+  } catch (err) { spikeLog(`getScreenDetails no disponible: ${formatSpikeError(err)}`); }
+  return [];
+}
+
+function askFullscreenMode(monitors) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('dialog');
+    dlg.innerHTML = '<form method="dialog">'
+      + '<h3>Pantalla completa (spike multimonitor)</h3>'
+      + `<p class="dialog-note">Pantallas detectadas: ${describeMonitors(monitors)}</p>`
+      + '<div class="dialog-buttons" style="flex-direction:column;align-items:stretch">'
+      + '<button value="one">Esta pantalla</button>'
+      + '<button value="layout">Todas, layout multimonitor</button>'
+      + '<button value="wide">Todas, escritorio ancho</button>'
+      + '<button value="cancel" type="button">Cancelar</button>'
+      + '</div></form>';
+    dlg.querySelector('[value="cancel"]').addEventListener('click', () => dlg.close('cancel'));
+    dlg.addEventListener('close', () => {
+      const v = dlg.returnValue;
+      dlg.remove();
+      resolve(['one', 'layout', 'wide'].includes(v) ? v : null);
+    });
+    document.body.appendChild(dlg);
+    dlg.returnValue = 'cancel';
+    dlg.showModal();
+  });
+}
+
+async function spanWindow(monitors) {
+  const union = unionRect(monitors);
+  if (window.vnsiteMonitors && window.vnsiteMonitors.span) {
+    try {
+      const r = await window.vnsiteMonitors.span(union);
+      spikeLog(`Ventana extendida a ${union.width}×${union.height} en ${union.left},${union.top}`
+        + `${r && r.note ? ` (${r.note})` : ''}`);
+      return true;
+    } catch (err) { spikeLog(`No se pudo extender la ventana: ${formatSpikeError(err)}`); }
+  } else {
+    spikeLog('Esta carcasa no puede extender la ventana a todas las pantallas; '
+      + 'se pide igualmente el tamaño al destino.');
+  }
+  return false;
+}
+
+// Modo span: fuera el chrome de vnsite (toolbar, libreta, pestañas)
+// para que el canvas llene la ventana extendida entera. Queda un botón
+// flotante discreto para salir; Esc también sale si el foco no está en
+// el canvas RDP (ahí Esc va al destino, como debe ser).
+function enterSpanChrome(session) {
+  document.body.classList.add('span-mode');
+  if (session && session.canvas) session.canvas.classList.add('span-canvas');
+  if (!$('span-exit-btn')) {
+    const btn = document.createElement('button');
+    btn.id = 'span-exit-btn';
+    btn.type = 'button';
+    btn.textContent = 'Salir de pantalla completa';
+    btn.title = 'Salir del modo todas las pantallas';
+    btn.addEventListener('click', () => exitSpikeFullscreen());
+    document.body.appendChild(btn);
+  }
+  if (session && session.canvas) session.canvas.focus();
+}
+
+function exitSpanChrome() {
+  document.body.classList.remove('span-mode');
+  document.querySelectorAll('.span-canvas').forEach((c) => c.classList.remove('span-canvas'));
+  const btn = $('span-exit-btn');
+  if (btn) btn.remove();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !document.body.classList.contains('span-mode')) return;
+  const session = active();
+  if (session && document.activeElement === session.canvas) return; // Esc al destino
+  exitSpikeFullscreen();
 });
+
+// Geometría real tras extender: ventana, DPR, wrap y canvas, para ver
+// dónde se pierde el 1:1 entre unión física y lo que se pinta.
+function logSpikeGeometry(session, monitors, when) {
+  const union = unionRect(monitors);
+  const wrap = $('screen-wrap');
+  const wr = wrap ? wrap.getBoundingClientRect() : null;
+  const canvas = session && session.canvas;
+  const cr = canvas ? canvas.getBoundingClientRect() : null;
+  spikeLog(`Geometría (${when}): unión física ${union.width}×${union.height} en ${union.left},${union.top}`
+    + ` · ventana inner ${window.innerWidth}×${window.innerHeight} CSS, DPR ${window.devicePixelRatio || 1}`
+    + ` (físico ≈${Math.round(window.innerWidth * (window.devicePixelRatio || 1))}×${Math.round(window.innerHeight * (window.devicePixelRatio || 1))})`
+    + (wr ? ` · screen-wrap ${Math.round(wr.width)}×${Math.round(wr.height)} CSS` : '')
+    + (canvas ? ` · canvas backing ${canvas.width}×${canvas.height}`
+      + (cr ? `, CSS ${Math.round(cr.width)}×${Math.round(cr.height)} en ${Math.round(cr.left)},${Math.round(cr.top)}` : '') : ''));
+}
+
+function logServerSize(session, when) {
+  try {
+    const ds = session.rdp.desktopSize();
+    spikeLog(`Tamaño que devuelve el servidor (${when}): ${ds.width}×${ds.height}`);
+    return ds;
+  } catch (err) {
+    spikeLog(`desktopSize() falló (${when}): ${formatSpikeError(err)}`);
+    return null;
+  }
+}
+
+async function spikeReconnectWithLayout() {
+  const session = active();
+  if (!session || session.protocol !== 'rdp' || !spikeState) return;
+  const { host, port, username, name } = session;
+  const monitors = spikeState.monitors;
+  const layout = monitorLayoutArray(monitors);
+  const union = unionRect(monitors);
+  spikeLog(`Reconectando con monitor_layout al conectar: [${layout.join(', ')}]`);
+  closeSession(session.id);
+  // Sin contraseña retenida: si el destino impone NLA saldrá el diálogo
+  // de credenciales de siempre.
+  await connectRdp(host, port, username || '', '', name || '',
+    { monitorLayout: layout, desktop: union, spike: true });
+  const fresh = active();
+  if (fresh && spikeState) {
+    spikeState.sessionId = fresh.id;
+    enterSpanChrome(fresh);
+    logSpikeGeometry(fresh, monitors, 'tras reconectar con layout');
+  }
+  const btn = $('spike-reconnect');
+  if (btn) btn.hidden = true;
+}
+
+async function exitSpikeFullscreen() {
+  const session = active();
+  exitSpanChrome();
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  if (window.vnsiteMonitors && window.vnsiteMonitors.restore) {
+    try { await window.vnsiteMonitors.restore(); } catch { /* mejor esfuerzo */ }
+  }
+  if (session && session.protocol === 'rdp' && session.rdp && spikeState
+      && spikeState.prev && session.id === spikeState.sessionId) {
+    try {
+      session.rdp.resize(spikeState.prev.width, spikeState.prev.height, 100, null, null);
+      spikeLog(`Restaurado tamaño anterior ${spikeState.prev.width}×${spikeState.prev.height} con resize()`);
+    } catch (err) { spikeLog(`resize() de restauración falló: ${formatSpikeError(err)}`); }
+  }
+  spikeState = null;
+}
+
+$('fullscreen-btn').addEventListener('click', async () => {
+  const el = $('screen-wrap');
+  if (document.fullscreenElement || spikeState) { await exitSpikeFullscreen(); return; }
+  const session = active();
+  if (!session || session.protocol !== 'rdp' || !session.connected || !session.rdp) {
+    el.requestFullscreen();
+    return;
+  }
+  const monitors = await listLocalMonitors();
+  if (monitors.length < 2) {
+    if (monitors.length === 1) spikeLog(`Una sola pantalla detectada: ${describeMonitors(monitors)}`);
+    el.requestFullscreen();
+    return;
+  }
+  const mode = await askFullscreenMode(monitors);
+  if (!mode) return;
+  const prev = logServerSize(session, 'antes');
+  spikeState = {
+    sessionId: session.id, mode, monitors,
+    prev: prev ? { width: prev.width, height: prev.height } : null,
+  };
+  spikeLog(`Modo elegido: ${mode}. Pantallas: ${describeMonitors(monitors)}`);
+  if (mode === 'one') {
+    if (window.vnsiteMonitors && window.vnsiteMonitors.fullscreenOne) {
+      try { await window.vnsiteMonitors.fullscreenOne(); return; }
+      catch (err) { spikeLog(`fullscreenOne nativo falló: ${formatSpikeError(err)}`); }
+    }
+    el.requestFullscreen();
+    return;
+  }
+  enterSpanChrome(session);
+  await spanWindow(monitors);
+  // Dar tiempo a que la carcasa redimensione y el WebView repinte.
+  await new Promise((r) => setTimeout(r, 400));
+  logSpikeGeometry(session, monitors, 'tras extender');
+  if (mode === 'wide') {
+    const size = wideDesktopSize(monitors);
+    try {
+      session.rdp.resize(size.width, size.height, 100, null, null);
+      spikeLog(`resize() escritorio ancho enviado: ${size.width}×${size.height}`);
+    } catch (err) { spikeLog(`resize() falló: ${formatSpikeError(err)}`); }
+  } else {
+    const layout = monitorLayoutArray(monitors);
+    try {
+      const result = session.rdp.invokeExtension(
+        new session.rdpMod.Extension('monitor_layout', layout));
+      spikeLog(`invokeExtension monitor_layout en caliente enviado: [${layout.join(', ')}]`
+        + ` → resultado: ${JSON.stringify(result)}`);
+    } catch (err) {
+      spikeLog(`invokeExtension monitor_layout falló: ${formatSpikeError(err)}`);
+    }
+    const btn = $('spike-reconnect');
+    if (btn) btn.hidden = false;
+    spikeLog('Si el destino no pasa a multimonitor, pulsa «Reconectar con layout» '
+      + 'en este registro y compara.');
+  }
+  setTimeout(() => { if (session.rdp) { logServerSize(session, 'tras 1,5 s'); logSpikeGeometry(session, monitors, 'tras 1,5 s'); } }, 1500);
+  setTimeout(() => { if (session.rdp) { logServerSize(session, 'tras 4 s'); logSpikeGeometry(session, monitors, 'tras 4 s'); } }, 4000);
+});
+
 window.addEventListener('resize', () => {
   const session = active();
   if (!session || session.protocol !== 'vnc' || !session.connected || session.screenIndex === 0) return;
@@ -671,17 +971,12 @@ function attachRdpInput(session) {
     e.preventDefault();
     rdpInput(session, (DE) => DE.keyReleased(code));
   });
-  const pos = (e) => {
-    const r = canvas.getBoundingClientRect();
-    // object-fit: contain puede dejar bandas; corregimos por el aspecto real.
-    const scale = Math.min(r.width / canvas.width, r.height / canvas.height);
-    const ox = (r.width - canvas.width * scale) / 2;
-    const oy = (r.height - canvas.height * scale) / 2;
-    return {
-      x: Math.max(0, Math.min(canvas.width - 1, Math.round((e.clientX - r.left - ox) / scale))),
-      y: Math.max(0, Math.min(canvas.height - 1, Math.round((e.clientY - r.top - oy) / scale))),
-    };
-  };
+  const pos = (e) => mapPointerToCanvas(
+    e.clientX, e.clientY, canvas.getBoundingClientRect(),
+    canvas.width, canvas.height,
+    // En span el canvas llena la ventana (object-fit: fill): mapeo
+    // proporcional directo. Fuera, contain con bandas corregidas.
+    canvas.classList.contains('span-canvas') ? 'fill' : 'contain');
   canvas.addEventListener('mousemove', (e) => {
     const { x, y } = pos(e);
     rdpInput(session, (DE) => DE.mouseMove(x, y));
@@ -730,7 +1025,7 @@ function askRdpCredentials(session, presetUsername = '', errorMsg = '') {
   });
 }
 
-async function connectRdp(host, port, username = '', password = '', name = '') {
+async function connectRdp(host, port, username = '', password = '', name = '', opts = {}) {
   const el = document.createElement('div');
   el.className = 'screen';
   const canvas = document.createElement('canvas');
@@ -739,8 +1034,10 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
   screensEl.appendChild(el);
 
   const wrap = $('screen-wrap');
-  const width = Math.max(800, Math.min(1920, wrap.clientWidth || 1280));
-  const height = Math.max(600, Math.min(1200, wrap.clientHeight || 720));
+  const width = opts.desktop ? opts.desktop.width
+    : Math.max(800, Math.min(1920, wrap.clientWidth || 1280));
+  const height = opts.desktop ? opts.desktop.height
+    : Math.max(600, Math.min(1200, wrap.clientHeight || 720));
   canvas.width = width; canvas.height = height;
 
   const session = {
@@ -778,6 +1075,20 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     session.rdpAuthMode = auth.mode;
     builder.extension(new mod.Extension('enable_tls', true));
     builder.extension(new mod.Extension('enable_credssp', auth.enableCredssp));
+    if (opts.monitorLayout && opts.monitorLayout.length) {
+      builder.extension(new mod.Extension('monitor_layout', opts.monitorLayout));
+      spikeLog(`monitor_layout al conectar: [${opts.monitorLayout.join(', ')}], `
+        + `desktopSize inicial ${width}×${height}`);
+    }
+    if (builder.canvasResizedCallback) {
+      builder.canvasResizedCallback((...args) => {
+        const [w, h] = args;
+        if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+          canvas.width = w; canvas.height = h;
+        }
+        spikeLog(`canvasResizedCallback: argumentos ${JSON.stringify(args)}`);
+      });
+    }
     session.rdpMod = mod;
     builder.remoteClipboardChangedCallback((clipboardData) => {
       const text = extractRdpText(clipboardData);
