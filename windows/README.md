@@ -41,11 +41,14 @@ cliente web de siempre embebido. Es el equivalente exacto de la app GTK
 
 ## Instalar (cuando haya instalador)
 
-El workflow de GitHub Actions `.github/workflows/windows.yml` compila en
-un runner Windows y deja los instaladores como artefacto
+El workflow de GitHub Actions está en `windows/ci/windows.yml` y compila
+en un runner Windows, dejando los instaladores como artefacto
 `vnsite-windows-instaladores`: un `.exe` NSIS (instalación por usuario,
-sin pedir administrador) y un `.msi`. Se lanza a mano desde la pestaña
-Actions o solo al tocar `windows/` en un PR.
+sin pedir administrador) y un `.msi`. Para activarlo hay que copiarlo una
+sola vez a `.github/workflows/windows.yml` (la integración de Muse no
+tiene permiso de workflows en GitHub; se puede hacer desde la web de
+GitHub o con un `git push` tuyo). Una vez copiado, se lanza a mano desde
+la pestaña Actions o solo al tocar `windows/` en un PR.
 
 **Sin firma de código**, así que SmartScreen avisará al instalar:
 «Más información» → «Ejecutar de todas formas». Firmar exigiría un

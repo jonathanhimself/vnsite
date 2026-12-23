@@ -9,7 +9,9 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const conf = JSON.parse(read('windows/src-tauri/tauri.conf.json'));
 const capability = JSON.parse(read('windows/src-tauri/capabilities/default.json'));
 const lib = read('windows/src-tauri/src/lib.rs');
-const workflow = read('.github/workflows/windows.yml');
+// El workflow vive en windows/ci/ porque la integración de GitHub no
+// puede escribir en .github/workflows; se copia allí una sola vez.
+const workflow = read('windows/ci/windows.yml');
 
 // Pedido de Jon (23-12-2026): app de escritorio Windows de vnsite, como
 // la .deb pero con Tauri/WebView2, prototipo en rama sin mergear.
