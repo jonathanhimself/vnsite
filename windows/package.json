@@ -1,0 +1,1 @@
+{"description":"App de escritorio Windows de vnsite (Tauri + WebView2)","devDependencies":{"@tauri-apps/cli":"^2"},"name":"vnsite-windows","private":true,"scripts":{"build":"tauri build --bundles nsis,msi","dev":"tauri dev","icons":"tauri icon ../public/app-icon.svg","tauri":"tauri"},"version":"0.2.15"}

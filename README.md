@@ -144,6 +144,15 @@ vnsite-gtk   # o desde el menú de aplicaciones
 Detalle de arquitectura, dependencias y límites en
 [gtk/README.md](gtk/README.md).
 
+## App de escritorio Windows (prototipo)
+
+El equivalente Windows de la app GTK, con Tauri y WebView2: ventana
+nativa monousuario sin contraseña que levanta el backend en `127.0.0.1`
+con Node empaquetado como sidecar, datos locales en
+`%LOCALAPPDATA%\vnsite` e instaladores NSIS y MSI compilados por GitHub
+Actions. Prototipo en rama, pendiente de probar en un Windows real.
+Detalle en [windows/README.md](windows/README.md).
+
 ## Tests
 
 ```bash
