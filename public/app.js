@@ -3,7 +3,7 @@ import {
   isPasteShortcut, extractRdpText, shouldShowWhatsNew,
 } from './clipboard.js';
 import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
-import { buildTree, groupOptions, groupPath } from './groups.js';
+import { buildTree, groupOptions, groupPath, ROW_LIMIT, isLargeAddressBook, pageOf, groupCollapsed } from './groups.js';
 import {
   isEncryptedExport, hasWebCrypto, encryptAddressBook, decryptAddressBook,
   pickSaveHandle, writeToHandle, downloadText, hasNativeSave,
@@ -963,13 +963,22 @@ async function loadEntries() {
   } catch (err) { setStatus(`Libreta: ${err.message}`, 'error'); }
 }
 
+let sidebarShown = ROW_LIMIT;
 function renderEntries() {
   const filter = $('ab-search').value.trim().toLowerCase();
   const list = $('ab-list');
   list.innerHTML = '';
-  const shown = entries.filter((e) => !filter
+  const pathCache = new Map();
+  const pathOf = (id) => {
+    if (!pathCache.has(id)) pathCache.set(id, groupPath(groups, id));
+    return pathCache.get(id);
+  };
+  const matched = entries.filter((e) => !filter
     || e.name.toLowerCase().includes(filter) || e.host.toLowerCase().includes(filter)
-    || (e.groupId && groupPath(groups, e.groupId).toLowerCase().includes(filter)));
+    || (e.groupId && pathOf(e.groupId).toLowerCase().includes(filter)));
+  // Con miles de ordenadores no se pintan todas las tarjetas: primeras
+  // ROW_LIMIT y «Mostrar más». El filtro trabaja sobre memoria.
+  const { items: shown, remaining } = pageOf(matched, sidebarShown);
   $('ab-empty').hidden = entries.length !== 0;
   for (const entry of shown) {
     const card = document.createElement('div');
@@ -1015,7 +1024,7 @@ function renderEntries() {
     menuBtn.addEventListener('click', () => { menu.hidden = !menu.hidden; });
     if (entry.groupId) {
       const path = document.createElement('div'); path.className = 'ab-group-path';
-      path.textContent = '📁 ' + groupPath(groups, entry.groupId);
+      path.textContent = '📁 ' + pathOf(entry.groupId);
       path.title = path.textContent;
       card.append(top, sub, path, connect, menu);
     } else {
@@ -1023,8 +1032,15 @@ function renderEntries() {
     }
     list.appendChild(card);
   }
+  if (remaining) {
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'ab-more';
+    more.textContent = `Mostrar más (${remaining} restantes)`;
+    more.addEventListener('click', () => { sidebarShown += ROW_LIMIT; renderEntries(); });
+    list.appendChild(more);
+  }
 }
-$('ab-search').addEventListener('input', renderEntries);
+$('ab-search').addEventListener('input', () => { sidebarShown = ROW_LIMIT; renderEntries(); });
 
 async function connectEntry(entry) {
   try {
@@ -1136,8 +1152,19 @@ $('save-conn-btn').addEventListener('click', () => {
 // ---------- Panel deslizante de libreta con grupos ----------
 const collapsedGroups = new Set(
   JSON.parse(localStorage.getItem('vnsite-collapsed-groups') || '[]'));
+const expandedGroups = new Set(
+  JSON.parse(localStorage.getItem('vnsite-expanded-groups') || '[]'));
 function saveCollapsed() {
   localStorage.setItem('vnsite-collapsed-groups', JSON.stringify([...collapsedGroups]));
+  localStorage.setItem('vnsite-expanded-groups', JSON.stringify([...expandedGroups]));
+}
+const shownByGroup = new Map(); // groupId|'ungrouped' -> filas visibles
+function moreButton(remaining, onMore) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'ap-more';
+  b.textContent = `Mostrar más (${remaining} restantes)`;
+  b.addEventListener('click', onMore);
+  return b;
 }
 let addressPageCloseTimer = null;
 function openAddressPage() {
@@ -1324,17 +1351,20 @@ $('ap-import-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  transferStatus('');
+  transferStatus('Importando…');
+  $('ap-import').disabled = true;
+  // Un frame para que el aviso se pinte antes de parsear el archivo.
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   let data;
   try { data = JSON.parse(await file.text()); }
-  catch { transferStatus('Ese archivo no es un JSON válido; no se ha importado nada.', true); return; }
+  catch { $('ap-import').disabled = false; transferStatus('Ese archivo no es un JSON válido; no se ha importado nada.', true); return; }
   let body = data;
   if (isEncryptedExport(data)) {
     const passphrase = await askImportPassphrase();
-    if (passphrase === null) { transferStatus('Importación cancelada.'); return; }
+    if (passphrase === null) { $('ap-import').disabled = false; transferStatus('Importación cancelada.'); return; }
     if (hasWebCrypto()) {
       try { body = await decryptAddressBook(data, passphrase); }
-      catch (err) { transferStatus(err.message, true); return; }
+      catch (err) { $('ap-import').disabled = false; transferStatus(err.message, true); return; }
     } else {
       body = { data, passphrase }; // descifra el servidor
     }
@@ -1347,6 +1377,7 @@ $('ap-import-file').addEventListener('change', async (e) => {
     if (r.entriesSkipped) parts.push(`${r.entriesSkipped} ${r.entriesSkipped === 1 ? 'duplicado saltado' : 'duplicados saltados'}`);
     transferStatus(`Importación terminada: ${parts.join(', ')}. Lo que ya tenías no se ha tocado.`);
   } catch (err) { transferStatus(`No se importó nada: ${err.message}`, true); }
+  finally { $('ap-import').disabled = false; }
 });
 
 function apButton(label, title, onClick, danger = false) {
@@ -1368,13 +1399,31 @@ function renderAddressPage() {
   $('ap-empty').hidden = !(entries.length === 0 && groups.length === 0);
   const tree = $('ap-tree');
   tree.innerHTML = '';
-  for (const node of roots) tree.appendChild(renderGroupNode(node, filter));
+  // Buscando, presupuesto global de filas: se filtra en memoria y solo
+  // se pintan las primeras coincidencias; afinar la búsqueda da el resto.
+  const budget = filter ? { rows: ROW_LIMIT } : null;
+  for (const node of roots) tree.appendChild(renderGroupNode(node, filter, budget));
   if (ungrouped.length) {
     const title = document.createElement('h2');
     title.className = 'ap-ungrouped-title';
     title.textContent = groups.length ? 'Sin grupo' : 'Ordenadores';
     tree.appendChild(title);
-    for (const entry of ungrouped) tree.appendChild(renderEntryRow(entry));
+    const key = 'ungrouped';
+    const limit = budget ? Math.max(0, budget.rows) : (shownByGroup.get(key) || ROW_LIMIT);
+    const { items, remaining } = pageOf(ungrouped, limit);
+    for (const entry of items) tree.appendChild(renderEntryRow(entry));
+    if (budget) budget.rows -= items.length;
+    if (remaining && !budget) {
+      tree.appendChild(moreButton(remaining, () => {
+        shownByGroup.set(key, limit + ROW_LIMIT); renderAddressPage();
+      }));
+    }
+  }
+  if (budget && budget.rows <= 0) {
+    const note = document.createElement('p');
+    note.className = 'ap-no-results';
+    note.textContent = 'Hay más coincidencias: afina la búsqueda para verlas.';
+    tree.appendChild(note);
   }
   if (filter && roots.length === 0 && ungrouped.length === 0) {
     const none = document.createElement('p');
@@ -1384,13 +1433,15 @@ function renderAddressPage() {
   }
 }
 
-function renderGroupNode(node, filter) {
+function renderGroupNode(node, filter, budget = null) {
   const { group } = node;
   const wrap = document.createElement('div');
   wrap.className = 'ap-group';
   const head = document.createElement('div');
   head.className = 'ap-group-head';
-  const collapsed = !filter && collapsedGroups.has(group.id);
+  const large = isLargeAddressBook(entries.length);
+  const collapsed = !filter && groupCollapsed(
+    { large, collapsed: collapsedGroups, expanded: expandedGroups, groupId: group.id });
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'ap-toggle' + (collapsed ? ' closed' : '');
@@ -1398,8 +1449,8 @@ function renderGroupNode(node, filter) {
   toggle.title = collapsed ? 'Desplegar grupo' : 'Plegar grupo';
   toggle.setAttribute('aria-expanded', String(!collapsed));
   toggle.addEventListener('click', () => {
-    if (collapsedGroups.has(group.id)) collapsedGroups.delete(group.id);
-    else collapsedGroups.add(group.id);
+    if (collapsed) { expandedGroups.add(group.id); collapsedGroups.delete(group.id); }
+    else { expandedGroups.delete(group.id); collapsedGroups.add(group.id); }
     saveCollapsed();
     renderAddressPage();
   });
@@ -1433,11 +1484,23 @@ function renderGroupNode(node, filter) {
   );
   head.append(toggle, folder, name, count, actions);
   wrap.appendChild(head);
+  // Perezoso: un grupo plegado no crea subgrupos ni filas en el DOM
+  // hasta desplegarlo. Con miles de ordenadores esto es la diferencia
+  // entre abrir al instante y parecer colgada.
+  if (collapsed) return wrap;
   const children = document.createElement('div');
   children.className = 'ap-children';
-  children.hidden = collapsed;
-  for (const child of node.children) children.appendChild(renderGroupNode(child, filter));
-  for (const entry of node.entries) children.appendChild(renderEntryRow(entry));
+  for (const child of node.children) children.appendChild(renderGroupNode(child, filter, budget));
+  const key = group.id;
+  const limit = budget ? Math.max(0, budget.rows) : (shownByGroup.get(key) || ROW_LIMIT);
+  const { items, remaining } = pageOf(node.entries, limit);
+  for (const entry of items) children.appendChild(renderEntryRow(entry));
+  if (budget) budget.rows -= items.length;
+  if (remaining && !budget) {
+    children.appendChild(moreButton(remaining, () => {
+      shownByGroup.set(key, limit + ROW_LIMIT); renderAddressPage();
+    }));
+  }
   if (node.children.length === 0 && node.entries.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'ap-no-results';
@@ -1481,7 +1544,21 @@ function renderEntryRow(entry) {
   move.className = 'ap-move';
   move.title = 'Mover a otro grupo';
   move.setAttribute('aria-label', `Grupo de ${entry.name}`);
-  fillGroupSelect(move, entry.groupId);
+  // Opciones perezosas: con cientos de grupos, crearlas todas en cada
+  // fila multiplica el DOM. Se rellena al primer uso.
+  const current = document.createElement('option');
+  current.value = entry.groupId ?? '';
+  current.textContent = entry.groupId ? groupPath(groups, entry.groupId) : 'Sin grupo';
+  current.selected = true;
+  move.appendChild(current);
+  let moveFilled = false;
+  const fillMove = () => {
+    if (moveFilled) return;
+    moveFilled = true;
+    fillGroupSelect(move, entry.groupId);
+  };
+  move.addEventListener('focus', fillMove);
+  move.addEventListener('mousedown', fillMove);
   move.addEventListener('change', async () => {
     await api(`/api/entries/${entry.id}`, { method: 'PUT',
       body: { ...entry, groupId: move.value ? Number(move.value) : null } })

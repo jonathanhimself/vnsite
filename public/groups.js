@@ -3,6 +3,26 @@
 // padre opcional: profundidad arbitraria (Francia > marketing >
 // contabilidad > …). Las entradas cuelgan de un grupo o de ninguno.
 
+// Libretas grandes (miles de ordenadores importados): el cliente no debe
+// construir miles de nodos DOM de golpe. Estos límites son la lógica pura
+// que usa el pintado perezoso de app.js.
+export const ROW_LIMIT = 200;
+export const LARGE_ADDRESS_BOOK = 500;
+export function isLargeAddressBook(entryCount) {
+  return entryCount > LARGE_ADDRESS_BOOK;
+}
+// Primera página visible de una lista y cuántos quedan por mostrar.
+export function pageOf(list, shown = ROW_LIMIT) {
+  const limit = Math.max(ROW_LIMIT, shown);
+  return { items: list.slice(0, limit), remaining: Math.max(0, list.length - limit) };
+}
+// ¿Grupo plegado? En libreta normal manda la preferencia guardada de
+// plegados; en libreta grande, plegado por defecto y solo se despliega
+// lo que el usuario abrió expresamente.
+export function groupCollapsed({ large, collapsed, expanded, groupId }) {
+  return large ? !expanded.has(groupId) : collapsed.has(groupId);
+}
+
 export function groupPath(groups, groupId) {
   const byId = new Map(groups.map((g) => [g.id, g]));
   const parts = [];
@@ -35,9 +55,18 @@ export function groupOptions(groups, excludeId = null) {
       stack.push(...(children.get(id) || []));
     }
   }
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const pathCache = new Map();
+  const pathOf = (g) => {
+    if (pathCache.has(g.id)) return pathCache.get(g.id);
+    const parent = g.parentId ? byId.get(g.parentId) : null;
+    const label = parent ? `${pathOf(parent)} / ${g.name}` : g.name;
+    pathCache.set(g.id, label);
+    return label;
+  };
   return groups
     .filter((g) => !excluded.has(g.id))
-    .map((g) => ({ id: g.id, label: groupPath(groups, g.id) }))
+    .map((g) => ({ id: g.id, label: pathOf(g) }))
     .sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }));
 }
 
@@ -76,13 +105,15 @@ export function buildTree(groups, entries, filter = '') {
       .filter(Boolean);
     if (q && !selfMatched && own.length === 0 && children.length === 0) return null;
     const count = own.length + children.reduce((n, c) => n + c.count, 0);
+    return { group, children, entries: own, count, total: subtreeTotal(group) };
+  }
+  const totalCache = new Map();
+  function subtreeTotal(group) {
+    if (totalCache.has(group.id)) return totalCache.get(group.id);
     const total = (entriesByGroup.get(group.id) || []).length
       + (byParent.get(group.id) || []).reduce((n, g) => n + subtreeTotal(g), 0);
-    return { group, children, entries: own, count, total };
-  }
-  function subtreeTotal(group) {
-    return (entriesByGroup.get(group.id) || []).length
-      + (byParent.get(group.id) || []).reduce((n, g) => n + subtreeTotal(g), 0);
+    totalCache.set(group.id, total);
+    return total;
   }
 
   const roots = (byParent.get(null) || []).map((g) => node(g, false)).filter(Boolean);
