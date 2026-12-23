@@ -251,6 +251,20 @@ function maybeShowWhatsNew() {
 }
 $('whats-new-close').addEventListener('click', () => $('whats-new-dialog').close());
 
+// Ayuda integrada: cuadro centrado con el manual animado autocontenido,
+// sin red. La app de escritorio muestra public/ayuda.html y la webapp
+// public/ayuda-web.html, con login y gestión de usuarios. El iframe carga
+// al primer clic; Esc cierra el diálogo de forma nativa.
+let helpSingleUser = false;
+$('help-btn').addEventListener('click', () => {
+  const frame = $('help-frame');
+  const src = helpSingleUser ? '/ayuda.html' : '/ayuda-web.html';
+  if (frame.getAttribute('src') !== src) frame.src = src;
+  $('help-dialog').showModal();
+  $('help-close').focus();
+});
+$('help-close').addEventListener('click', () => $('help-dialog').close());
+
 function setStatus(text, kind = '') {
   statusEl.textContent = text;
   statusEl.title = text;
@@ -905,6 +919,16 @@ function onLoggedIn(user, prefs, singleUser = false) {
   // App de escritorio monousuario: sin login no hay sesión que cerrar.
   $('logout-btn').hidden = !!singleUser;
   $('user-chip').hidden = !!singleUser;
+  // La flecha de Ayuda se muestra en ambos modos, cada uno con su manual:
+  // app de escritorio sin usuarios y webapp con gestión de usuarios.
+  helpSingleUser = !!singleUser;
+  $('help-btn').hidden = false;
+  $('help-btn').title = singleUser
+    ? 'Abrir el manual de uso animado de la app'
+    : 'Abrir el manual de uso animado de la webapp';
+  $('help-btn').setAttribute('aria-label', singleUser
+    ? 'Abrir la ayuda: manual de uso animado de la app'
+    : 'Abrir la ayuda: manual de uso animado de la webapp');
   playIntro(singleUser);
   loadEntries();
   maybeShowWhatsNew();
