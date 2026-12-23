@@ -52,7 +52,7 @@ jobs:
 
       - name: Iconos desde el logo de vnsite
         working-directory: windows
-        run: npx tauri icon ../public/icon-512.png
+        run: npx tauri icon ../public/app-icon.svg
 
       - name: Tests Rust (validación del puente de guardar)
         working-directory: windows/src-tauri
