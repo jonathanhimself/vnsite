@@ -8,8 +8,8 @@
     "test": "node --test test/*.test.js"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Jonathan Gutierrez",
+  "license": "MIT",
   "dependencies": {
     "@novnc/novnc": "^1.7.0",
     "@xterm/addon-fit": "^0.11.0",

@@ -158,3 +158,7 @@ Detalle en [windows/README.md](windows/README.md).
 ```bash
 npm test   # node --test test/*.test.js (lógica de portapapeles/novedades y preferencias)
 ```
+
+## Licencia
+
+MIT © 2026 Jonathan Gutierrez. Ver [LICENSE](LICENSE).
