@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { rdpAuthMode, describeRdpError } from '../public/rdp.js';
 
 test('rdpAuthMode: con usuario y contraseña usa CredSSP/NLA', () => {
-  assert.deepEqual(rdpAuthMode('jon', 'secreta'),
+  assert.deepEqual(rdpAuthMode('ana', 'secreta'),
     { mode: 'credssp', enableCredssp: true });
 });
 
 test('rdpAuthMode: sin usuario o sin contraseña va a la pantalla de logon', () => {
-  for (const [u, p] of [['', ''], ['jon', ''], ['', 'secreta'], ['  ', 'x'],
-    [null, null], [undefined, 'x'], ['jon', undefined]]) {
+  for (const [u, p] of [['', ''], ['ana', ''], ['', 'secreta'], ['  ', 'x'],
+    [null, null], [undefined, 'x'], ['ana', undefined]]) {
     assert.deepEqual(rdpAuthMode(u, p),
       { mode: 'logon-screen', enableCredssp: false }, `${u}/${p}`);
   }
@@ -71,15 +71,15 @@ test('flujo Remmina: no pedir si ya hay credenciales, ya se pidió o es inalcanz
 });
 
 test('splitRdpUsername: DOMINIO\\usuario y dominio aparte', () => {
-  assert.deepEqual(splitRdpUsername('FESTINA\\jon', ''),
-    { username: 'jon', domain: 'FESTINA' });
-  assert.deepEqual(splitRdpUsername('jon', 'FESTINA'),
-    { username: 'jon', domain: 'FESTINA' });
+  assert.deepEqual(splitRdpUsername('EMPRESA\\ana', ''),
+    { username: 'ana', domain: 'EMPRESA' });
+  assert.deepEqual(splitRdpUsername('ana', 'EMPRESA'),
+    { username: 'ana', domain: 'EMPRESA' });
   assert.deepEqual(splitRdpUsername(' administrador ', ''),
     { username: 'administrador', domain: '' });
 });
 
-// Caso real 2026-12-22 contra 10.5.10.10: el proxy devolvió el Confirm con
+// Caso real 2026-12-22 contra un PC con NLA: el proxy devolvió el Confirm con
 // Negotiation Failure código 5 (bytes 030000130ed000121234000300080005000000
 // capturados desde staging) y el WASM lanzó un IronError sin .message:
 // kind()===6 (NegotiationFailure) y detalle en backtrace(). Con el código
@@ -88,7 +88,7 @@ test('IronError real del WASM: kind 6 dispara diálogo de credenciales', () => {
   const iron = { kind: () => 6, backtrace: () => 'negotiation failure: HYBRID_REQUIRED_BY_SERVER\n  at ...' };
   assert.equal(classifyRdpError(iron), 'nla-required');
   assert.equal(shouldPromptRdpCredentials({ mode: 'logon-screen', err: iron }), true);
-  const msg = describeRdpError(iron, { host: '10.5.10.10', port: 3389, hasCredentials: false });
+  const msg = describeRdpError(iron, { host: '192.0.2.10', port: 3389, hasCredentials: false });
   assert.match(msg, /exige autenticación previa \(NLA\/CredSSP\)/);
   assert.doesNotMatch(msg, /object Object|No se pudo conectar por RDP/);
 });
@@ -107,12 +107,12 @@ test('splitRdpUsername: cuenta local .\\usuario y UPN', () => {
   assert.deepEqual(splitRdpUsername('administrator', '.'),
     { username: 'administrator', domain: '' });
   // UPN intacto y sin dominio, como lo presenta mstsc a CredSSP.
-  assert.deepEqual(splitRdpUsername('jon@festina.com', ''),
-    { username: 'jon@festina.com', domain: '' });
+  assert.deepEqual(splitRdpUsername('ana@empresa.example', ''),
+    { username: 'ana@empresa.example', domain: '' });
 });
 
 // Matriz exacta de qué usuario/dominio llegan a IronRDP en cada formato,
-// para descartar regresiones del parseo (caso 2026-12-22, 10.1.15.23).
+// para descartar regresiones del parseo (caso 2026-12-22).
 test('splitRdpUsername: matriz completa sin regresión', () => {
   assert.deepEqual(splitRdpUsername('administrator', ''),
     { username: 'administrator', domain: '' });
@@ -120,18 +120,18 @@ test('splitRdpUsername: matriz completa sin regresión', () => {
     { username: 'administrador', domain: '' });
   assert.deepEqual(splitRdpUsername('.\\administrator', ''),
     { username: 'administrator', domain: '' });
-  assert.deepEqual(splitRdpUsername('FESTINA\\jon', ''),
-    { username: 'jon', domain: 'FESTINA' });
-  assert.deepEqual(splitRdpUsername('jon@festina.com', ''),
-    { username: 'jon@festina.com', domain: '' });
-  assert.deepEqual(splitRdpUsername('jon', 'FESTINA'),
-    { username: 'jon', domain: 'FESTINA' });
+  assert.deepEqual(splitRdpUsername('EMPRESA\\ana', ''),
+    { username: 'ana', domain: 'EMPRESA' });
+  assert.deepEqual(splitRdpUsername('ana@empresa.example', ''),
+    { username: 'ana@empresa.example', domain: '' });
+  assert.deepEqual(splitRdpUsername('ana', 'EMPRESA'),
+    { username: 'ana', domain: 'EMPRESA' });
 });
 
-// Caso real 2026-12-22 contra 10.1.15.23: STATUS_LOGON_FAILURE 0xc000006d
+// Caso real 2026-12-22 contra un PC con NLA: STATUS_LOGON_FAILURE 0xc000006d
 // es usuario/contraseña incorrectos, no bloqueo (0xc0000234) ni caducidad.
 test('describeRdpError: NTSTATUS de CredSSP explicado', () => {
-  const ctx = { host: '10.1.15.23', port: 3389, hasCredentials: true };
+  const ctx = { host: '192.0.2.23', port: 3389, hasCredentials: true };
   const logon = new Error('CredSSP InvalidToken: STATUS_LOGON_FAILURE [0xc000006d]');
   assert.match(describeRdpError(logon, ctx), /no son correctos/);
   assert.match(describeRdpError(logon, ctx), /no es un bloqueo/);

@@ -60,8 +60,8 @@ Necesita Node >= 22.5 en el PATH (o el del `.deb` instalado).
 
 - Libreta y sesiones VNC/RDP/SSH como en la web, icono y entrada de menú.
 - Una sola instancia; al cerrar la ventana muere el backend local.
-- La libreta es local y nueva: no se sincroniza con la web de
-  10.1.15.44 (importar/exportar queda para otra versión).
+- La libreta es local y nueva: no se sincroniza con la webapp
+  (importar/exportar queda para otra versión).
 - Sin contraseña de app: quien tenga tu sesión de escritorio abierta
   puede abrir vnsite y conectar con las credenciales guardadas en la
   libreta (cifradas en reposo con clave en `~/.local/share/vnsite`,

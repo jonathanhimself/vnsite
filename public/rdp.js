@@ -56,7 +56,7 @@ const TLS_PATTERNS = [/tls/i, /certificate/i, /handshake failed/i];
 // IronRDP WASM no lanza un Error con .message: lanza un objeto IronError
 // con kind() (IronErrorKind) y backtrace(). Sin leer eso, String(err) es
 // «[object Object]», ningún patrón casa y el diálogo de credenciales nunca
-// se abría (visto contra 10.5.10.10 el 2026-12-22: error genérico truncado).
+// se abría (visto en un PC con NLA el 2026-12-22: error genérico truncado).
 // Kinds: 0 General, 1 WrongPassword, 2 LogonFailure, 3 AccessDenied,
 // 4 RDCleanPath, 5 ProxyConnect, 6 NegotiationFailure.
 export function ironErrorKind(err) {

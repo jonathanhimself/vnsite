@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseNegotiation, NEG_FAILURE_NAMES } from '../rdp-proxy.js';
 
-// Bytes reales capturados el 2026-12-22 negociando contra 10.1.15.23:3389.
+// Bytes reales capturados el 2026-12-22 negociando contra un servidor RDP real.
 test('parseNegotiation: destino que exige NLA (fallo 5 HYBRID_REQUIRED)', () => {
   // Pedido PROTOCOL_SSL (sin credenciales): el servidor responde
   // Negotiation Failure código 5 y cierra. El proxy NO debe intentar TLS
