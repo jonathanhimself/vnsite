@@ -4,7 +4,7 @@
 
 // Versión del anuncio de novedades. Al desplegar una novedad nueva, se
 // cambia esta constante y cada usuario vuelve a ver el diálogo una vez.
-export const WHATS_NEW_VERSION = '1.0.0';
+export const WHATS_NEW_VERSION = '1.0.1';
 
 // Tope defensivo: textos más largos no se sincronizan (evita colgar la
 // sesión con un pegado gigante). 1 millón de caracteres sobra para texto.
