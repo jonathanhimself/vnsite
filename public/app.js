@@ -933,7 +933,7 @@ function onLoggedIn(user, prefs, singleUser = false) {
   // App de escritorio monousuario: sin login no hay sesión que cerrar.
   $('logout-btn').hidden = !!singleUser;
   $('user-chip').hidden = !!singleUser;
-  // La flecha de Ayuda se muestra en ambos modos, cada uno con su manual:
+  // El enlace de Ayuda se muestra en ambos modos, cada uno con su manual:
   // app de escritorio sin usuarios y webapp con gestión de usuarios.
   helpSingleUser = !!singleUser;
   $('help-btn').hidden = false;
