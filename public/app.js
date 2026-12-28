@@ -365,7 +365,21 @@ function renderTabs() {
   add.textContent = '+';
   add.title = 'Conectar a otro PC';
   add.setAttribute('aria-label', 'Conectar a otro PC');
-  add.addEventListener('click', () => $('host').focus());
+  add.addEventListener('click', () => {
+    // Nueva conexión: formulario limpio, sin datos de la anterior, y el
+    // foco arriba en la IP para escribir directamente.
+    $('host').value = '';
+    $('username').value = '';
+    $('password').value = '';
+    pendingKey = { key: '', passphrase: '' };
+    $('key-text').value = '';
+    $('key-passphrase').value = '';
+    $('key-btn').classList.remove('has-key');
+    $('key-btn').textContent = '🔑 Clave';
+    setProtocol('vnc');
+    $('port').value = DEFAULT_PORTS.vnc;
+    $('host').focus();
+  });
   tabsEl.appendChild(add);
 }
 
