@@ -365,7 +365,21 @@ function renderTabs() {
   add.textContent = '+';
   add.title = 'Conectar a otro PC';
   add.setAttribute('aria-label', 'Conectar a otro PC');
-  add.addEventListener('click', () => $('host').focus());
+  add.addEventListener('click', () => {
+    // Nueva conexión: formulario limpio, sin datos de la anterior, y el
+    // foco arriba en la IP para escribir directamente.
+    $('host').value = '';
+    $('username').value = '';
+    $('password').value = '';
+    pendingKey = { key: '', passphrase: '' };
+    $('key-text').value = '';
+    $('key-passphrase').value = '';
+    $('key-btn').classList.remove('has-key');
+    $('key-btn').textContent = '🔑 Clave';
+    setProtocol('vnc');
+    $('port').value = DEFAULT_PORTS.vnc;
+    $('host').focus();
+  });
   tabsEl.appendChild(add);
 }
 
@@ -919,7 +933,7 @@ function onLoggedIn(user, prefs, singleUser = false) {
   // App de escritorio monousuario: sin login no hay sesión que cerrar.
   $('logout-btn').hidden = !!singleUser;
   $('user-chip').hidden = !!singleUser;
-  // La flecha de Ayuda se muestra en ambos modos, cada uno con su manual:
+  // El enlace de Ayuda se muestra en ambos modos, cada uno con su manual:
   // app de escritorio sin usuarios y webapp con gestión de usuarios.
   helpSingleUser = !!singleUser;
   $('help-btn').hidden = false;
