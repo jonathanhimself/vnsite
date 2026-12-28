@@ -12,6 +12,7 @@ El backend solo escucha en loopback y muere con la ventana.
 """
 import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -54,10 +55,29 @@ def node_binary(home: Path) -> str:
     return shutil.which("node") or "node"
 
 
+MCP_PORT = 16080  # fijo para que Hermes siempre encuentre el MCP
+
+
 def free_port() -> int:
+    # Puerto fijo si está libre (MCP de agentes); si no, uno libre.
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        try:
+            s.bind(("127.0.0.1", MCP_PORT))
+            return MCP_PORT
+        except OSError:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+
+def mcp_token(data_dir: Path) -> str:
+    # Token Bearer persistente del MCP, solo legible por el usuario.
+    path = data_dir / "mcp-token"
+    if path.exists():
+        return path.read_text().strip()
+    token = secrets.token_urlsafe(32)
+    path.write_text(token + "\n")
+    path.chmod(0o600)
+    return token
 
 
 class VnSiteApp(Gtk.Application):
@@ -74,7 +94,11 @@ class VnSiteApp(Gtk.Application):
         env = dict(os.environ,
                    HOST="127.0.0.1", PORT=str(self.port),
                    VNSITE_SINGLE_USER="1",
+                   VNSITE_MCP_TOKEN=mcp_token(data_dir),
                    VNSITE_DATA_DIR=str(data_dir))
+        (data_dir / "mcp-endpoint.json").write_text(json.dumps(
+            {"url": f"http://127.0.0.1:{self.port}/mcp",
+             "token_file": str(data_dir / "mcp-token")}) + "\n")
         self.backend = subprocess.Popen(
             [node_binary(home), str(home / "server.js")],
             cwd=home, env=env,

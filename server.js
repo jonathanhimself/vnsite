@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { handleRdpConnection } from './rdp-proxy.js';
 import { handleSshConnection } from './ssh.js';
+import { handleMcpMessage } from './mcp.js';
 import { q, hashPassword, verifyPassword, encryptSecret, decryptSecret, ensureSingleUser, transaction } from './db.js';
 import { buildExport, parseImport, mergeImport, AddressBookImportError, encryptExport, decryptExport, isEncryptedExport } from './address-book-transfer.js';
 
@@ -116,6 +117,31 @@ function keyEncFrom(b, existing) {
   if (b.sshKey) return encryptSecret(JSON.stringify({ key: String(b.sshKey), passphrase: String(b.sshPassphrase || '') }));
   if (b.clearKey) return null;
   return existing ? existing.ssh_key_enc : null;
+}
+
+// MCP para agentes (spike): POST /mcp, JSON-RPC, token Bearer.
+// Webapp: VNSITE_MCP_TOKEN + VNSITE_MCP_USER (usuario de la libreta).
+// .deb monousuario: el lanzador GTK genera el token y lo deja en
+// ~/.local/share/vnsite/mcp-token; el usuario es el local.
+function mcpUser(req) {
+  const token = process.env.VNSITE_MCP_TOKEN || '';
+  if (!token) return null;
+  const given = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const a = Buffer.from(given); const b = Buffer.from(token);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (SINGLE_USER) return isLoopbackReq(req) ? localUser : null;
+  return q.userByName(process.env.VNSITE_MCP_USER || 'admin') || null;
+}
+async function handleMcp(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'MCP: usa POST' });
+  const user = mcpUser(req);
+  if (!user) return json(res, 401, { error: 'MCP no autorizado (revisa VNSITE_MCP_TOKEN)' });
+  let msg;
+  try { msg = await readJson(req); } catch { return json(res, 400, { error: 'JSON no válido' }); }
+  const out = await handleMcpMessage(
+    { id: user.id, username: user.username, role: user.role }, msg);
+  if (!out) { res.writeHead(202); res.end(); return; }
+  return json(res, 200, out);
 }
 
 async function handleApi(req, res, url) {
@@ -383,6 +409,7 @@ function sendFile(res, filePath) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/mcp') { handleMcp(req, res); return; }
   if (url.pathname.startsWith('/api/')) { handleApi(req, res, url); return; }
   // La página y sus assets se sirven sin sesión (la pantalla de login vive
   // en la propia página); los datos y los puentes WS exigen sesión.
