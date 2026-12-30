@@ -93,6 +93,21 @@ Sin esas variables, la página queda abierta y el servidor avisa por consola.
   el servidor los pide, aparecerá un diálogo para introducirlos.
 - Incluye modo «solo ver», envío de Ctrl+Alt+Supr y pantalla completa.
 
+## Resolución automática RDP
+
+En una sesión RDP conectada, el botón **«Resolución automática RDP»** junto a
+pantalla completa (azul cuando está activado) ajusta la resolución real del
+escritorio remoto al área visible, incluida la resolución física en pantallas
+HiDPI y en pantalla completa. También responde al abrir/cerrar la libreta y a
+los cambios de tamaño de ventana. Está activado inicialmente por sesión; al
+desactivarlo se conserva la última resolución remota y solo se escala la imagen.
+En pantalla completa hay un interruptor equivalente en la esquina superior derecha.
+
+No se reconecta ni se modifican las credenciales. Requiere que el servidor RDP
+admita el canal Display Control; si no confirma el cambio, se mantiene la
+imagen disponible y se informa en el estado. Se puede desactivar y volver a
+activar para reintentar. VNC y SSH no cambian de comportamiento.
+
 ## Portapapeles compartido (VNC y RDP)
 
 La casilla **«Portapapeles»** de la barra superior activa o desactiva el
