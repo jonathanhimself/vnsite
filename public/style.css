@@ -491,3 +491,13 @@ dialog textarea {
   background: #16202f; color: #cfe0f5; border: 1px solid #3a4c6b; border-radius: 8px;
 }
 .ap-more:hover, .ab-more:hover { background: #1d2c42; }
+
+
+/* El mismo interruptor sigue disponible al entrar en pantalla completa. */
+#toolbar #rdp-auto-resize[hidden], #rdp-auto-resize-fullscreen[hidden] { display: none; }
+#toolbar #rdp-auto-resize[aria-pressed="true"]:not(:disabled),
+#rdp-auto-resize-fullscreen[aria-pressed="true"]:not(:disabled) { background: #1f6feb; color: #fff; }
+#rdp-auto-resize-fullscreen { display: none; position: absolute; z-index: 2; top: 8px; right: 8px;
+  padding: 6px 10px; font-size: 13px; background: #26344d; color: #dbe6f5; opacity: .35; }
+#screen-wrap:fullscreen #rdp-auto-resize-fullscreen:not([hidden]) { display: block; }
+#rdp-auto-resize-fullscreen:hover, #rdp-auto-resize-fullscreen:focus-visible { opacity: 1; }

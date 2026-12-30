@@ -3,6 +3,7 @@ import {
   isPasteShortcut, extractRdpText, shouldShowWhatsNew,
 } from './clipboard.js';
 import { rdpAuthMode, describeRdpError, shouldPromptRdpCredentials, splitRdpUsername, classifyRdpError } from './rdp.js';
+import { rdpViewportSize, createRdpResizeController } from './rdp-resize.js';
 import { buildTree, groupOptions, groupPath, ROW_LIMIT, isLargeAddressBook, pageOf, groupCollapsed } from './groups.js';
 import {
   isEncryptedExport, hasWebCrypto, encryptAddressBook, decryptAddressBook,
@@ -389,6 +390,7 @@ function updateUI() {
   $('disconnect-btn').disabled = !session;
   $('cad-btn').disabled = !connected;
   $('fullscreen-btn').disabled = !connected;
+  renderRdpResizeToggle(session);
   $('view-only').checked = session ? session.viewOnly : false;
   if (session) $('quality').value = String(session.quality);
   placeholder.style.display = sessions.size === 0 ? 'flex' : 'none';
@@ -408,11 +410,13 @@ function activateSession(id) {
   activeId = id;
   for (const session of sessions.values()) {
     session.el.style.display = session.id === id ? 'block' : 'none';
+    if (session.id !== id) session.resizeController?.pause();
   }
   const session = active();
   // Al volver a una sesión, noVNC puede haber reajustado su vista mientras
   // estaba oculta; reaplicamos la pantalla elegida.
   if (session.connected) applyScreen(session);
+  session.resizeController?.schedule();
   updateUI();
   if (session.connected && session.rfb) session.rfb.focus();
   if (session.connected && session.canvas) session.canvas.focus();
@@ -426,6 +430,7 @@ function closeSession(id) {
   const session = sessions.get(id);
   if (!session) return;
   session.closing = true;
+  stopRdpResize(session);
   try { if (session.rfb) session.rfb.disconnect(); } catch { /* ya estaba cerrada */ }
   try { if (session.rdp) session.rdp.shutdown(); } catch { /* ya estaba cerrada */ }
   try { if (session.ws) session.ws.close(); } catch { /* ya estaba cerrada */ }
@@ -617,6 +622,7 @@ $('fullscreen-btn').addEventListener('click', () => {
 });
 window.addEventListener('resize', () => {
   const session = active();
+  session?.resizeController?.schedule();
   if (!session || session.protocol !== 'vnc' || !session.connected || session.screenIndex === 0) return;
   // noVNC reajusta su viewport en un requestAnimationFrame tras el resize;
   // reaplicamos la vista de una pantalla justo después de ese reajuste.
@@ -632,6 +638,81 @@ $('quality').addEventListener('change', (e) => {
 });
 
 // ---------- RDP (IronRDP WASM) ----------
+// Ajuste de resolución por sesión RDP; el tamaño CSS del canvas no cambia.
+function renderRdpResizeToggle(session = active()) {
+  const available = !!(session?.protocol === 'rdp' && session.connected);
+  for (const id of ['rdp-auto-resize', 'rdp-auto-resize-fullscreen']) {
+    const btn = $(id);
+    btn.hidden = !available;
+    btn.disabled = !available || typeof session.rdp?.resize !== 'function';
+    btn.setAttribute('aria-pressed', String(available && session.autoResize));
+    btn.title = session?.resizeUnavailable && available
+      ? 'El servidor no ha confirmado el cambio de resolución RDP. Desactiva y activa para reintentar.'
+      : 'Resolución automática RDP: ' + (available && session.autoResize ? 'activada' : 'desactivada');
+  }
+}
+
+function toggleRdpResize() {
+  const session = active();
+  if (!session?.connected || session.protocol !== 'rdp' || typeof session.rdp?.resize !== 'function') return;
+  session.autoResize = !session.autoResize;
+  session.resizeUnavailable = false;
+  session.resizeController.pause();
+  if (session.autoResize) session.resizeController.schedule();
+  refreshRdpResolution(session);
+  session.canvas.focus();
+}
+$('rdp-auto-resize').addEventListener('click', toggleRdpResize);
+$('rdp-auto-resize-fullscreen').addEventListener('click', toggleRdpResize);
+
+function viewportRdpSize() {
+  const wrap = $('screen-wrap');
+  return rdpViewportSize(wrap.clientWidth, wrap.clientHeight, window.devicePixelRatio || 1);
+}
+
+function refreshRdpResolution(session) {
+  if (!session.connected || session.closing) return;
+  const { width, height } = session.canvas;
+  session.statusText = `Conectado por RDP a ${session.host}:${session.port} (${width}×${height})`
+    + (session.resizeUnavailable ? ' · El servidor no ha confirmado el cambio de resolución' : '');
+  if (session.id === activeId) {
+    setStatus(session.statusText, session.statusKind);
+    renderRdpResizeToggle(session);
+  }
+}
+
+function startRdpResize(session) {
+  session.resizeController = createRdpResizeController({
+    target: viewportRdpSize,
+    current: () => ({ width: session.canvas.width, height: session.canvas.height }),
+    allowed: () => session.connected && !session.closing && session.autoResize
+      && session.id === activeId && typeof session.rdp?.resize === 'function',
+    request: ({ width, height }) => session.rdp.resize(width, height),
+    onUnavailable: (value) => {
+      session.resizeUnavailable = value;
+      refreshRdpResolution(session);
+    },
+  });
+  // En ironrdp-wasm 1.3.0 desktopSize() conserva la geometría inicial y
+  // canvasResizedCallback no se implementa. El WASM cambia los atributos
+  // del canvas tras la reactivación RDP: observarlos evita inventar un tamaño.
+  session.resizeObserver = new MutationObserver(() => {
+    refreshRdpResolution(session);
+    session.resizeController.framebufferChanged();
+  });
+  session.resizeObserver.observe(session.canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+  session.resizeController.schedule();
+}
+
+function stopRdpResize(session) {
+  session.resizeController?.pause();
+  session.resizeObserver?.disconnect();
+}
+
+// Incluye cambio de tamaño por libreta lateral, pestañas y pantalla completa.
+new ResizeObserver(() => active()?.resizeController?.schedule()).observe($('screen-wrap'));
+document.addEventListener('fullscreenchange', () => active()?.resizeController?.schedule());
+
 let ironrdp = null;
 async function loadIronRdp() {
   if (!ironrdp) {
@@ -752,10 +833,6 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
   el.appendChild(canvas);
   screensEl.appendChild(el);
 
-  const wrap = $('screen-wrap');
-  const width = Math.max(800, Math.min(1920, wrap.clientWidth || 1280));
-  const height = Math.max(600, Math.min(1200, wrap.clientHeight || 720));
-  canvas.width = width; canvas.height = height;
 
   const session = {
     id: nextId++, protocol: 'rdp', host, port,
@@ -766,6 +843,7 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     screenIndex: 0, screenCount: 1,
     viewOnly: $('view-only').checked, quality: Number($('quality').value),
     lastClipboard: null, rdpMod: null,
+    autoResize: true, resizeUnavailable: false,
     statusText: `Conectando por RDP a ${host}:${port}…`, statusKind: '',
   };
   sessions.set(session.id, session);
@@ -786,11 +864,15 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     builder.destination(`${host}:${port}`);
     builder.proxyAddress(`${proto}//${location.host}/rdp`);
     builder.authToken('none');
+    const { width, height } = viewportRdpSize() || { width: 1280, height: 720 };
+    canvas.width = width; canvas.height = height;
     builder.desktopSize(new mod.DesktopSize(width, height));
     builder.renderCanvas(canvas);
     const auth = rdpAuthMode(split.username, pass);
     session.rdpAuthMode = auth.mode;
     builder.extension(new mod.Extension('enable_tls', true));
+    // Negociar siempre Display Control para poder alternar sin reconectar.
+    builder.extension(new mod.Extension('display_control', true));
     builder.extension(new mod.Extension('enable_credssp', auth.enableCredssp));
     session.rdpMod = mod;
     builder.remoteClipboardChangedCallback((clipboardData) => {
@@ -814,15 +896,19 @@ async function connectRdp(host, port, username = '', password = '', name = '') {
     updateUI();
     syncLocalClipboardTo(session);
     if (session.id === activeId) canvas.focus();
-    rdp.run().then((info) => {
+    const running = rdp.run();
+    startRdpResize(session);
+    running.then((info) => {
       if (session.closing) return;
       session.connected = false;
+      stopRdpResize(session);
       session.statusText = `Sesión RDP terminada en ${session.label}${info && info.reason ? `: ${info.reason()}` : ''}`;
       session.statusKind = '';
       updateUI();
     }).catch((err) => {
       if (session.closing) return;
       session.connected = false;
+      stopRdpResize(session);
       session.statusText = describeRdpError(err,
         { host, port, hasCredentials: session.rdpAuthMode === 'credssp' });
       session.statusKind = 'error';
